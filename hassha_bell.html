@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>発車メロディ再生装置</title>
+<meta name="description" content="駅の発車ベルスイッチ風の再生アプリ。ONでメロディをくり返し流し、OFFで止めたあと閉扉アナウンスを1回流す。音声ファイルは自分で選ぶ。">
+<style>
+body{margin:0}
+/* layout: 1画面スイッチ（ヘッダなし） / 設定は縦スクロール。暗いホームの壁に金属の箱 */
+:root{--wall:#1d2327;--panel:#2a3238;--line:#46515a;--ink:#eef1f2;--sub:#a7b1b8;--amber:#ffb21e;--on:#17864a;--off:#c4262b;
+  --f:"BIZ UDPGothic","Hiragino Kaku Gothic ProN",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden}
+body{background:var(--wall);color:var(--ink);font-family:var(--f)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+.view{height:100%;max-width:480px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+
+#main{display:flex;flex-direction:column;gap:8px;max-width:none;
+  background:repeating-linear-gradient(90deg,#0000 0 7px,#0000001c 7px 9px,#0000 9px 17px,#ffffff0d 17px 18px),linear-gradient(90deg,#5c3f31,#7a5744 45%,#634537)}
+#main>*{width:100%;max-width:448px;margin-inline:auto}
+.stage{flex:1;min-height:0;position:relative}
+#box{position:absolute;inset:0;width:100%;height:100%;display:block}
+#box text{fill:#f4f2ee;font:500 96px "Roboto Condensed","Roboto","Arial Narrow",Arial,sans-serif;pointer-events:none}
+#box text.plate{fill:#22211d;font:700 66px var(--f)}
+.btn{cursor:pointer;touch-action:manipulation;outline:none;user-select:none;-webkit-user-select:none}
+.btn:focus-visible{outline:6px solid var(--amber)}
+.cap{transition:transform .05s,filter .05s}
+.btn:active .cap,.btn.down .cap{transform:translateY(9px);filter:brightness(.78)}
+#status{margin:0;min-height:3em;text-align:center;font-size:14px;line-height:1.5;color:#fff;display:grid;place-items:center;background:#0007;border-radius:8px;padding:2px 10px;overflow:hidden}
+.wide{width:100%;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:700;font-size:17px;flex:none}
+
+#config{display:flex;flex-direction:column;gap:4px;overflow-y:auto;padding-block:8px}
+h2{flex:none;font-size:14px;margin:4px 0 0;padding-bottom:3px;border-bottom:2px solid var(--amber)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;min-height:0}
+#melody{flex:5;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,minmax(40px,1fr));grid-auto-flow:column;column-gap:8px;max-height:300px}
+#announce{flex:3;grid-template-rows:repeat(3,minmax(40px,1fr));max-height:170px}
+li{display:flex;gap:2px;align-items:stretch;min-width:0}
+.chk{width:34px;flex:none;display:grid;place-items:center}
+input[type=checkbox]{width:24px;height:24px;margin:0;accent-color:var(--amber)}
+input:disabled{opacity:.35}
+.pick{flex:1;min-width:0;display:flex;align-items:center;gap:6px;text-align:left;padding:2px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);overflow:hidden}
+.pick b{flex:none;color:var(--sub);font-size:12px;min-width:1.2em;font-variant-numeric:tabular-nums}
+.pick span{min-width:0;font-size:13px;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.pick.empty span{color:var(--sub)}
+li.sel .pick{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
+.row{flex:none;display:flex;align-items:center;gap:8px;min-height:40px}
+#gap{width:6em;height:38px;text-align:right;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-size:17px}
+#msg{flex:none;color:var(--amber);font-size:12px;line-height:1.4;margin:0}
+#msg:empty{display:none}
+#back{margin-top:auto;min-height:46px}
+@media (prefers-reduced-motion:reduce){.cap{transition:none}}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<main id="main" class="view">
+  <div class="stage">
+<svg id="box" viewBox="0 0 575 1175" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b9b69d"/><stop offset=".07" stop-color="#dcd9c3"/><stop offset=".5" stop-color="#cfccb5"/><stop offset=".93" stop-color="#c6c3ab"/><stop offset="1" stop-color="#99967f"/></linearGradient>
+<linearGradient id="raise" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#e6e3cf"/><stop offset=".5" stop-color="#d2cfb8"/><stop offset="1" stop-color="#b4b199"/></linearGradient>
+<linearGradient id="well" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55544a"/><stop offset=".14" stop-color="#8f8d7d"/><stop offset="1" stop-color="#aaa794"/></linearGradient>
+<radialGradient id="steel" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#f4f5f2"/><stop offset=".5" stop-color="#a3a59f"/><stop offset="1" stop-color="#51534e"/></radialGradient>
+<linearGradient id="blk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d2b2d"/><stop offset="1" stop-color="#121113"/></linearGradient>
+<linearGradient id="blkSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a383a"/><stop offset="1" stop-color="#050505"/></linearGradient>
+<linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4222f"/><stop offset="1" stop-color="#b30f1f"/></linearGradient>
+<linearGradient id="redSide" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e04a52"/><stop offset="1" stop-color="#6c0610"/></linearGradient>
+<linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4b4ac"/><stop offset=".35" stop-color="#e8e8e2"/><stop offset=".65" stop-color="#bdbcb2"/><stop offset=".82" stop-color="#d8d7ce"/><stop offset="1" stop-color="#9b998d"/></linearGradient>
+<radialGradient id="stain"><stop offset="0" stop-color="#58482a" stop-opacity=".6"/><stop offset="1" stop-color="#58482a" stop-opacity="0"/></radialGradient>
+<filter id="dirt" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".03 .06" numOctaves="5" seed="8"/><feColorMatrix values="0 0 0 0 .30 0 0 0 0 .24 0 0 0 0 .13 1.8 0 0 0 -.75"/><feComposite in2="SourceGraphic" operator="in"/></filter>
+</defs>
+<!-- 上下のケーブル口 -->
+<path d="M262 1135V1175" stroke="#55565a" stroke-width="46"/>
+<rect x="196" y="12" width="178" height="38" rx="16" fill="#1b1b1b"/><rect x="204" y="40" width="162" height="62" rx="6" fill="url(#body)"/>
+<rect x="70" y="1060" width="130" height="68" rx="20" fill="url(#body)"/><rect x="368" y="1060" width="130" height="68" rx="20" fill="url(#body)"/>
+<rect x="84" y="1105" width="104" height="44" rx="14" fill="#1d1c1b"/><rect x="380" y="1105" width="104" height="44" rx="14" fill="#1d1c1b"/><rect x="214" y="1096" width="96" height="58" rx="12" fill="#222"/>
+<!-- 本体 -->
+<rect x="22" y="98" width="534" height="1000" rx="62" fill="#000" opacity=".4"/>
+<rect x="20" y="84" width="534" height="1004" rx="60" fill="url(#body)" stroke="#8b8870" stroke-width="3"/>
+<path d="M62 215L150 108H425L514 215V935L430 1060H146L62 935Z" fill="url(#raise)" stroke="#e9e6d4" stroke-width="5" stroke-linejoin="round"/>
+<g transform="translate(84 158)"><circle r="40" fill="#8d8a76"/><circle r="33" cy="-2" fill="url(#steel)" stroke="#3d3d38" stroke-width="3"/><g transform="rotate(18)" stroke="#2c2c29" stroke-width="8" stroke-linecap="round"><path d="M-18 0H18M0-18V18"/></g></g><g transform="translate(492 156)"><circle r="40" fill="#8d8a76"/><circle r="33" cy="-2" fill="url(#steel)" stroke="#3d3d38" stroke-width="3"/><g transform="rotate(52)" stroke="#2c2c29" stroke-width="8" stroke-linecap="round"><path d="M-18 0H18M0-18V18"/></g></g><g transform="translate(82 998)"><circle r="40" fill="#8d8a76"/><circle r="33" cy="-2" fill="url(#steel)" stroke="#3d3d38" stroke-width="3"/><g transform="rotate(70)" stroke="#2c2c29" stroke-width="8" stroke-linecap="round"><path d="M-18 0H18M0-18V18"/></g></g><g transform="translate(482 1010)"><circle r="40" fill="#8d8a76"/><circle r="33" cy="-2" fill="url(#steel)" stroke="#3d3d38" stroke-width="3"/><g transform="rotate(30)" stroke="#2c2c29" stroke-width="8" stroke-linecap="round"><path d="M-18 0H18M0-18V18"/></g></g>
+<!-- 銘板 -->
+<g><rect x="132" y="254" width="302" height="110" rx="6" fill="url(#silver)" stroke="#6d6b60" stroke-width="3"/>
+<rect x="132" y="254" width="302" height="110" rx="6" filter="url(#dirt)"/>
+<ellipse cx="172" cy="338" rx="38" ry="24" fill="url(#stain)"/><ellipse cx="400" cy="276" rx="32" ry="20" fill="url(#stain)"/>
+<text class="plate" x="283" y="329" text-anchor="middle" textLength="256" lengthAdjust="spacingAndGlyphs">発車ベル</text></g>
+<!-- ボタン窓 -->
+<rect x="118" y="394" width="330" height="582" rx="62" fill="url(#raise)" stroke="#a5a28b" stroke-width="4"/>
+<rect x="125" y="400" width="316" height="566" rx="56" fill="none" stroke="#ebe8d6" stroke-width="6"/>
+<rect x="154" y="432" width="258" height="508" rx="34" fill="url(#well)" stroke="#77745f" stroke-width="6"/>
+<path d="M165 920Q283 945 401 920" stroke="#e4e1cd" stroke-width="7" fill="none"/>
+<g class="btn" id="on" role="button" tabindex="0" aria-label="ON">
+<rect x="199" y="480" width="164" height="172" rx="10" fill="#0006"/>
+<g class="cap"><rect x="201" y="470" width="158" height="170" rx="9" fill="url(#blkSide)"/>
+<rect x="206" y="474" width="148" height="152" rx="7" fill="url(#blk)"/>
+<path d="M212 477H348" stroke="#fff" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"/>
+<text x="280" y="582" text-anchor="middle" textLength="108" lengthAdjust="spacingAndGlyphs">ON</text></g></g>
+<g class="btn" id="off" role="button" tabindex="0" aria-label="OFF">
+<rect x="199" y="726" width="164" height="172" rx="10" fill="#0006"/>
+<g class="cap"><rect x="201" y="716" width="158" height="170" rx="9" fill="url(#redSide)"/>
+<rect x="206" y="720" width="148" height="152" rx="7" fill="url(#red)"/>
+<path d="M212 723H348" stroke="#fff" stroke-opacity=".3" stroke-width="4" stroke-linecap="round"/>
+<text x="280" y="828" text-anchor="middle" textLength="124" lengthAdjust="spacingAndGlyphs">OFF</text></g></g>
+</svg>
+  </div>
+  <p id="status" aria-live="polite"></p>
+  <button class="wide" id="open" type="button">設定</button>
+</main>
+
+<section id="config" class="view" hidden>
+  <h2>メロディ</h2>
+  <ul id="melody"></ul>
+  <h2>閉扉アナウンス</h2>
+  <ul id="announce"></ul>
+  <h2>その他設定</h2>
+  <div class="row"><label for="gap">合間の秒数</label><input id="gap" type="number" inputmode="decimal" min="0" max="60" step="0.01"> 秒</div>
+  <label class="row"><span class="chk"><input type="checkbox" id="quiet"></span>音量を下げる（0.5倍）</label>
+  <p id="msg" aria-live="polite"></p>
+  <button class="wide" id="back" type="button">戻る</button>
+</section>
+
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const GROUPS={melody:10,announce:3};
+const slots={};                       // "melody0" -> {name, buffer, loading}
+const cfg={melody:null,announce:null,gap:0.5,quiet:false};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem("bell-cfg")||"{}"))}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem("bell-cfg",JSON.stringify(cfg))}catch(e){}};
+
+let ctx,master,melody=null,announce=null;
+function audio(){
+  if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();master=ctx.createGain();master.connect(ctx.destination);volume()}
+  return ctx;
+}
+function volume(){if(master)master.gain.value=cfg.quiet?0.5:1}
+const slot=g=>cfg[g]===null?null:slots[g+cfg[g]];
+
+function source(buffer,loop){
+  const s=ctx.createBufferSource();s.buffer=buffer;s.loop=loop;s.connect(master);return s;
+}
+function pressOn(){
+  audio().resume();
+  if(melody)return;                                   // 再生中のONは何もしない
+  const m=slot("melody");
+  if(!m||!m.buffer){status(m&&m.loading?"読み込み中です。少し待ってから押してください。":"メロディが未選択です。「設定」でファイルを選んでください。");return}
+  melody=source(m.buffer,true);melody.start();        // 鳴っているアナウンスには触れず、重ねて流す
+  render();
+}
+function pressOff(){
+  if(!melody)return;                                  // アナウンスは停止できない
+  ctx.resume();
+  melody.stop();melody=null;
+  if(announce){announce.node.onended=null;announce.node.stop();announce=null}  // 古いアナウンス（予約分も）を破棄
+  const a=slot("announce");
+  if(a&&a.buffer){
+    const at=ctx.currentTime+cfg.gap,node=source(a.buffer,false),me={node,at};
+    node.onended=()=>{if(announce===me){announce=null;render()}};
+    node.start(at);announce=me;
+    setTimeout(render,cfg.gap*1000+30);
+  }
+  render();
+}
+let note="";
+function status(t){note=t;render()}
+function render(){
+  $("on").classList.toggle("down",!!melody);
+  let t;
+  const waiting=announce&&ctx.currentTime<announce.at;
+  if(melody){t=announce?(waiting?"メロディ再生中（このあとアナウンス）":"メロディ＋閉扉アナウンス再生中"):"メロディ再生中";note=""}
+  else if(announce){t=waiting?"まもなく閉扉アナウンス":"閉扉アナウンス再生中";note=""}
+  else if(note)t=note;
+  else{
+    const m=slot("melody"),a=slot("announce");
+    t=m?"♪ "+m.name+(a?"／"+a.name:"／アナウンスなし"):"「設定」でメロディのファイルを選んでください。";
+  }
+  $("status").textContent=t;
+}
+
+$("on").addEventListener("click",pressOn);
+$("off").addEventListener("pointerdown",e=>{if(e.button===0)pressOff()});  // 触れた瞬間に止める
+for(const [id,fn] of [["on",pressOn],["off",pressOff]])
+  $(id).addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();fn()}});
+
+/* ---- 保存 ---- */
+const db=new Promise((ok,ng)=>{
+  try{const r=indexedDB.open("bell",1);r.onupgradeneeded=()=>r.result.createObjectStore("files");r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}catch(e){ng(e)}
+});
+db.catch(()=>{$("msg").textContent="この開き方では音声を保存できません。閉じると選び直しになります。"});
+async function put(key,val){
+  const d=await db;
+  await new Promise((ok,ng)=>{const t=d.transaction("files","readwrite");t.objectStore("files").put(val,key);t.oncomplete=ok;t.onerror=t.onabort=()=>ng(t.error)});
+}
+async function get(key){
+  const d=await db;
+  return new Promise((ok,ng)=>{const r=d.transaction("files").objectStore("files").get(key);r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)});
+}
+const decode=data=>new Promise((ok,ng)=>audio().decodeAudioData(data,ok,ng));
+
+/* ---- 設定画面 ---- */
+const rows={};
+const file=document.createElement("input");file.type="file";file.accept="audio/*";file.hidden=true;document.body.append(file);
+let target=null;
+for(const [g,n] of Object.entries(GROUPS))for(let i=0;i<n;i++){
+  const li=document.createElement("li"),label=g==="melody"?"メロディ":"アナウンス";
+  li.innerHTML=`<label class="chk"><input type="checkbox" id="${g}-c${i}" aria-label="${label}${i+1}を使う"></label><button type="button" class="pick" id="${g}-p${i}"><b>${i+1}</b><span></span></button>`;
+  $(g).append(li);
+  const box=li.querySelector("input"),btn=li.querySelector("button");
+  rows[g+i]={li,box,text:li.querySelector("span"),btn};
+  box.addEventListener("change",()=>{cfg[g]=i;saveCfg();paint()});   // 常に1つだけ
+  btn.addEventListener("click",()=>{target={g,i};file.value="";file.click()});
+}
+function paint(){
+  for(const [g,n] of Object.entries(GROUPS))for(let i=0;i<n;i++){
+    const r=rows[g+i],s=slots[g+i],sel=cfg[g]===i&&!!s;
+    r.box.checked=sel;r.box.disabled=!s;r.li.classList.toggle("sel",sel);
+    r.btn.classList.toggle("empty",!s);
+    r.text.textContent=s?(s.loading?"読み込み中… ":"")+s.name:"ファイルを選択";
+  }
+  render();
+}
+file.addEventListener("change",async()=>{
+  const f=file.files[0];if(!f||!target)return;
+  const {g,i}=target,key=g+i,old=slots[key];
+  $("msg").textContent="";
+  slots[key]={name:f.name,loading:true};paint();
+  try{
+    const data=await f.arrayBuffer(),buffer=await decode(data.slice(0));
+    slots[key]={name:f.name,buffer};
+    if(cfg[g]===null||!slots[g+cfg[g]]){cfg[g]=i;saveCfg()}
+    paint();
+    try{await put(key,{name:f.name,data})}
+    catch(e){$("msg").textContent="「"+f.name+"」を保存できませんでした。今は使えますが、閉じると選び直しになります。"}
+  }catch(e){
+    if(old)slots[key]=old;else delete slots[key];
+    $("msg").textContent="「"+f.name+"」を読み込めませんでした。MP3かWAVの音声ファイルを選んでください。";paint();
+  }
+});
+
+const gap=$("gap");gap.value=cfg.gap;
+function readGap(){
+  const v=parseFloat(gap.value);
+  if(Number.isFinite(v)){cfg.gap=Math.round(Math.min(60,Math.max(0,v))*100)/100;saveCfg()}
+}
+gap.addEventListener("input",readGap);
+gap.addEventListener("change",()=>{readGap();gap.value=cfg.gap});
+$("quiet").checked=cfg.quiet;
+$("quiet").addEventListener("change",e=>{cfg.quiet=e.target.checked;saveCfg();volume()});
+
+function route(){
+  const c=location.hash==="#config";
+  $("config").hidden=!c;$("main").hidden=c;
+  if(c)$("config").scrollTop=0;
+  render();
+}
+let pushed=false;
+$("open").addEventListener("click",()=>{pushed=true;location.hash="config"});
+$("back").addEventListener("click",()=>{gap.value=cfg.gap;if(pushed){pushed=false;history.back()}else{location.hash="";route()}});
+addEventListener("hashchange",route);
+
+paint();route();
+(async()=>{
+  for(const [g,n] of Object.entries(GROUPS))for(let i=0;i<n;i++){
+    const key=g+i;
+    try{
+      const v=await get(key);if(!v||slots[key])continue;
+      slots[key]={name:v.name,loading:true};paint();
+      const buffer=await decode(v.data);
+      if(slots[key].loading)slots[key]={name:v.name,buffer};
+    }catch(e){if(slots[key]&&slots[key].loading)delete slots[key]}
+    paint();
+  }
+})();
+})();
+</script>
+</body>
+</html>
