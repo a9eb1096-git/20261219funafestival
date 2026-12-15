@@ -1,0 +1,1183 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>大船駅 発車標</title>
+<style>
+:root{
+  --led-white:#f4f4f4; --led-amber:#ffb400; --led-red:#ff3b30; --led-green:#4cff7a; --led-cyan:#5fe6ff;
+  --c-yokosuka:#0a5bd6; --c-shonan:#f57c00; --c-nex:#d90000;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;color:var(--led-white);overflow:hidden;
+  font-family:"Noto Sans CJK JP","Noto Sans JP","Hiragino Sans","Roboto",sans-serif;font-weight:700;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;background:#000;padding-top:var(--top,5vh)}
+/* LED ドット風オーバーレイ */
+#app::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:50;
+  background-image:radial-gradient(circle at center,rgba(0,0,0,0) 0 38%,rgba(0,0,0,.45) 68%);
+  background-size:3px 3px;mix-blend-mode:multiply}
+.glow{text-shadow:0 0 .12em currentColor}
+
+/* 見出し */
+.hd{flex:0 0 8.4vh;padding:.3vh 1.2vw;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:.3vh;border-bottom:1px solid #1c1c1c}
+.hd>div{overflow:hidden;white-space:nowrap;min-width:0}
+.hd .fit{display:inline-block;transform-origin:left center;white-space:nowrap}
+.hd .l1{font-size:3.7vh;line-height:1.1;color:var(--led-amber)}
+.hd .l2{font-size:2.9vh;line-height:1.1;color:var(--led-cyan)}
+.mqwrap{overflow:hidden;white-space:nowrap;position:relative;min-width:0}
+.mqin{display:inline-block;white-space:nowrap}
+.mqin.scroll{padding-left:100%;animation:mq var(--d,20s) linear infinite}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+
+/* 列車行 */
+#rows{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+/* 全セル同じ文字サイズ。幅基準で決め、固定幅列はem指定にして文字を縮めない（行先列だけが可変） */
+.row{position:relative;flex:1 1 0;display:grid;align-items:center;min-height:0;font-size:min(6vh,1.95vw);
+  grid-template-columns:3.5em 6.8em 7.6em 4em 1fr 6.4em 3.5em 4.4em;column-gap:.4em;padding:0 .6em;border-bottom:1px solid #1c1c1c}
+.row>div{overflow:hidden;white-space:nowrap;min-width:0}
+.row .fit{display:inline-block;transform-origin:left center;white-space:nowrap}
+.no{color:#bbb}
+.cr{font-size:.62em}
+.cr .fit{padding:.08em .4em;border-radius:.25em;color:#fff;min-width:2.2em;text-align:center}
+.ln .fit{padding:.1em .35em;border-radius:.25em;color:#fff;font-size:.9em}
+.tm{letter-spacing:.02em}
+.tm small{font-size:.55em}
+.blink{animation:blink 1s steps(1,end) infinite}
+@keyframes blink{0%{opacity:1}50%{opacity:0}100%{opacity:1}}
+
+/* 運行情報・ニュース */
+.strip{flex:0 0 9vh;display:flex;align-items:center;gap:1vw;padding:0 1.2vw;border-top:1px solid #222}
+.strip .tag{flex:0 0 auto;font-size:4vh;padding:.3vh 1.2vh;border-radius:.8vh;color:#000}
+.strip .mqwrap{flex:1 1 auto;font-size:5vh}
+#info .tag{background:var(--led-amber)}
+#info .mqwrap{color:var(--led-amber)}
+#news .tag{background:var(--led-cyan)}
+#news .mqwrap{color:var(--led-white)}
+#info.off{visibility:hidden}
+.warn{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;background:#000;color:var(--led-red);padding:0 .6em;font-size:min(6vh,1.95vw);z-index:5;overflow:hidden;white-space:nowrap}
+.warn.on{display:flex}
+.warn .fit{display:inline-block;transform-origin:center center;white-space:nowrap}
+#news.alert .tag{background:var(--led-red);color:#fff}
+#news.alert .mqwrap{color:var(--led-red)}
+#set select{width:100%;background:#111;color:#fff;border:1px solid #555;border-radius:1vh;padding:1vh 1.2vh;font-size:2.8vh}
+#set summary{margin-top:1.2vh}
+.chips{margin-top:.6vh;line-height:1}
+#set .chk{display:flex;gap:3vh;flex-wrap:wrap;margin-top:.8vh}
+#set .chk label{display:flex;align-items:center;margin:0;font-size:2.6vh;color:#ddd}
+#set .chk input{width:3.2vh;height:3.2vh;margin:0 1vh 0 0;padding:0}
+.chip{display:inline-block;margin:.4vh .5vh;padding:.8vh 1.4vh;border-radius:3vh;background:#222;color:#ccc;font-size:2.3vh}
+.chip.on{background:var(--c-yokosuka);color:#fff}
+
+#foot{flex:0 0 4.6vh;display:flex;align-items:center;justify-content:space-between;padding:0 1.2vw;
+  font-size:2.6vh;color:#777;font-weight:500;border-top:1px solid #1c1c1c}
+#foot .err{color:#ff7a70}
+#gear{background:none;border:1px solid #444;color:#999;border-radius:1vh;font-size:2.6vh;padding:0 1.4vh;height:3.6vh;z-index:60}
+
+/* 設定 */
+#set{position:fixed;left:0;top:0;width:100%;height:100vh;height:100dvh;background:rgba(0,0,0,.94);z-index:100;display:none;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:2.5vh 3vw 40vh;font-weight:500;-webkit-user-select:text;user-select:text}
+#set.on{display:block}
+#set h2{font-size:3.6vh;margin-bottom:1vh;color:var(--led-amber)}
+#set label{display:block;font-size:2.6vh;margin-top:1.4vh;color:#bbb}
+#set input,#set textarea{-webkit-user-select:text;user-select:text;-webkit-user-modify:read-write-plaintext-only;pointer-events:auto;width:100%;background:#111;color:#fff;border:1px solid #555;border-radius:1vh;padding:1vh 1.2vh;font-size:2.8vh;font-family:monospace}
+#set textarea{height:11vh}
+#set .btns{margin-top:2vh;display:flex;gap:1.5vw;flex-wrap:wrap}
+#set button{font-size:2.8vh;padding:1.2vh 2.4vh;border-radius:1vh;border:0;background:#2a2a2a;color:#fff}
+#set button.pri{background:var(--c-yokosuka)}
+#set pre{margin-top:2vh;white-space:pre-wrap;word-break:break-all;font-size:2.2vh;color:#9f9;background:#050505;padding:1vh;border-radius:1vh;max-height:40vh;overflow:auto;user-select:text;-webkit-user-select:text}
+#set p.note{font-size:2.3vh;color:#999;margin-top:1vh;line-height:1.4}
+@media (orientation:portrait){
+  #app{transform:rotate(90deg);transform-origin:top left;width:100vh;height:100vw;left:100vw;top:0;position:fixed;inset:auto}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="rows">
+    <div class="hd" id="hdA"><div class="l1 glow"><span class="fit"></span></div><div class="l2 glow"><span class="fit"></span></div></div>
+    <div class="row"><div class="no"><span class="fit glow"></span></div><div class="ty"><span class="fit glow"></span></div><div class="ln"><span class="fit"></span></div><div class="tm"><span class="fit glow"></span></div><div class="ds"><span class="fit glow"></span></div><div class="nt"><span class="fit glow"></span></div><div class="pl"><span class="fit glow"></span></div><div class="cr"><span class="fit"></span></div></div>
+    <div class="row"><div class="no"><span class="fit glow"></span></div><div class="ty"><span class="fit glow"></span></div><div class="ln"><span class="fit"></span></div><div class="tm"><span class="fit glow"></span></div><div class="ds"><span class="fit glow"></span></div><div class="nt"><span class="fit glow"></span></div><div class="pl"><span class="fit glow"></span></div><div class="cr"><span class="fit"></span></div><div class="warn"><span class="fit glow"></span></div></div>
+    <div class="hd" id="hdB"><div class="l1 glow"><span class="fit"></span></div><div class="l2 glow"><span class="fit"></span></div></div>
+    <div class="row"><div class="no"><span class="fit glow"></span></div><div class="ty"><span class="fit glow"></span></div><div class="ln"><span class="fit"></span></div><div class="tm"><span class="fit glow"></span></div><div class="ds"><span class="fit glow"></span></div><div class="nt"><span class="fit glow"></span></div><div class="pl"><span class="fit glow"></span></div><div class="cr"><span class="fit"></span></div></div>
+    <div class="row"><div class="no"><span class="fit glow"></span></div><div class="ty"><span class="fit glow"></span></div><div class="ln"><span class="fit"></span></div><div class="tm"><span class="fit glow"></span></div><div class="ds"><span class="fit glow"></span></div><div class="nt"><span class="fit glow"></span></div><div class="pl"><span class="fit glow"></span></div><div class="cr"><span class="fit"></span></div><div class="warn"><span class="fit glow"></span></div></div>
+  </div>
+  <div class="strip off" id="info"><span class="tag">運行情報</span><div class="mqwrap glow"><span class="mqin"></span></div></div>
+  <div class="strip" id="news"><span class="tag">ニュース</span><div class="mqwrap glow"><span class="mqin"></span></div></div>
+  <div id="foot"><span id="fl"></span><span id="fr"></span><button id="gear">設定</button></div>
+</div>
+
+<div id="set">
+  <h2>大船駅 発車標 設定</h2>
+  <p class="note">設定はこの端末のブラウザ内（localStorage）にのみ保存されます。アクセストークンはファイルに含まれません。</p>
+  <label>ODPT チャレンジ2026 アクセストークン（acl:consumerKey）</label>
+  <input id="s_token" type="password" autocomplete="off">
+  <label>APIホスト</label>
+  <input id="s_host">
+  <label>駅ID（1行1件）：時刻表の取得元</label>
+  <textarea id="s_stations"></textarea>
+  <label>列車位置を取得する路線ID（1行1件）</label>
+  <textarea id="s_rail"></textarea>
+  <label>運行情報の対象キーワード（カンマ区切り）</label>
+  <input id="s_kw">
+  <label>表示しない行先（カンマ区切り：小田原～高崎系統の除外用）</label>
+  <input id="s_ex">
+  <label>画面上部の余白（vh。全画面にできない端末で▲見出しを下げる。初期値 5）</label>
+  <input id="s_top" type="number" min="0" max="25" step="0.5">
+  <label>番線の補完（ODPTに番線が無い場合のみ使用）：路線A（上り）の既定番線 ／ 路線B（下り）の既定番線。空欄なら非表示</label>
+  <input id="s_pa" placeholder="路線A 例: 6"><input id="s_pb" placeholder="路線B 例: 5" style="margin-top:1vh">
+  <label>列車番号ごとの番線指定（1行1件「列車番号=番線」。既定値より優先）</label>
+  <textarea id="s_po" placeholder="962C=7"></textarea>
+  <label>大船での最低停車時分（分。0＝着時刻＋遅れをそのまま見込発車の下限にする。初期値 0）</label>
+  <input id="s_dw" type="number" min="0" max="10" step="1">
+  <label>到着時刻の手入力（データに着時刻が無い列車のみ。1行1件「列車番号=HH:MM」。例 1865S=19:33）</label>
+  <textarea id="s_ao" placeholder="1865S=19:33"></textarea>
+  <label>ニュースRSS（1行1件、「表示名|URL」）。複数を新しい順にまとめて直近5件を表示</label>
+  <textarea id="s_rss" style="height:14vh"></textarea>
+  <label>個別列車の表示言語（日本語は常に表示。日本語4秒→ひらがな4秒→英語2秒→中国語2秒。▲▼の見出しは対象外）</label>
+  <div class="chk"><label><input type="checkbox" id="c_tka">ひらがな</label><label><input type="checkbox" id="c_ten">英語</label><label><input type="checkbox" id="c_tzh">中国語</label></div>
+  <label>運行情報欄の表示言語（流れきったら次の言語へ。配信データに含まれる言語のみ表示）</label>
+  <div class="chk"><label><input type="checkbox" id="c_ika">ひらがな</label><label><input type="checkbox" id="c_ien">英語</label><label><input type="checkbox" id="c_izh">中国語</label></div>
+  <label>ニュース欄の表示言語（ひらがなは日本語の次に流す）</label>
+  <div class="chk"><label><input type="checkbox" id="c_nka">ひらがな</label></div>
+  <label>気象防災情報（津波・地震）の表示言語（流れきったら次の言語へ）</label>
+  <div class="chk"><label><input type="checkbox" id="c_wka">ひらがな</label><label><input type="checkbox" id="c_wen">英語</label><label><input type="checkbox" id="c_wzh">中国語</label></div>
+  <label>電車の間隔注意を出す時間帯（1行1件「開始-終了」時。複数可。初期 6-22。日またぎは 22-2 のように指定）</label>
+  <textarea id="s_gh" style="height:9vh" placeholder="6-22"></textarea>
+  <label>運転間隔が開くとみなす時間（分。初期 25）</label>
+  <input id="s_gm" type="number" min="5" max="180" step="1">
+  <label>気象警報（津波）の対象予報区（「、」区切り。初期＝首都圏沿岸）</label>
+  <textarea id="s_wt" style="height:9vh"></textarea>
+  <details><summary style="font-size:2.4vh;color:#9bd">津波予報区の一覧（タップで追加／解除）</summary><div id="c_wt" class="chips"></div></details>
+  <div class="btns" style="margin-top:1vh"><button id="b_wtm">首都圏沿岸に戻す</button></div>
+  <label>地震情報の対象地域（都道府県名または震度予報区名。「、」区切り。初期＝神奈川県東部）</label>
+  <textarea id="s_wq" style="height:9vh"></textarea>
+  <details><summary style="font-size:2.4vh;color:#9bd">都道府県・震度予報区の一覧（タップで追加／解除）</summary><div id="c_wq" class="chips"></div></details>
+  <p class="note">震度の観測点ごとの情報（各地の震度）は、観測点が属する都道府県の単位で照合します。震度速報（地域名）は予報区名で照合します。</p>
+  <label>地震情報を出す最小震度（初期 震度4）</label>
+  <select id="s_ws"><option value="10">震度1</option><option value="20">震度2</option><option value="30">震度3</option><option value="40">震度4</option>
+    <option value="45">震度5弱</option><option value="50">震度5強</option><option value="55">震度6弱</option><option value="60">震度6強</option><option value="70">震度7</option></select>
+  <label>デモ表示（押すと設定を閉じて90秒間表示。保存は不要）</label>
+  <div class="btns">
+    <button id="b_dga">間隔注意A</button><button id="b_dgb">間隔注意B</button><button id="b_dgab">間隔注意A＋B</button>
+    <button id="b_dwt">津波警報</button><button id="b_dwq">地震情報</button><button id="b_dgw">全部</button>
+  </div>
+  <div class="btns">
+    <button id="b_tokprompt">トークン入力(簡易)</button>
+    <button class="pri" id="b_save">保存して再読み込み</button>
+    <button id="b_diag">接続診断</button>
+    <button id="b_find">大船の駅ID検索</button>
+    <button id="b_full">全画面</button>
+    <button id="b_clear">キャッシュ消去</button>
+    <button id="b_close">閉じる</button>
+  </div>
+  <pre id="diag"></pre>
+</div>
+
+<script>
+(function(root){
+'use strict';
+
+/* ================= 設定 ================= */
+const DEFAULT_CFG = {
+  token:'',
+  host:'https://api-challenge.odpt.org/api/v4/',
+  stations:['odpt.Station:JR-East.Yokosuka.Ofuna','odpt.Station:JR-East.ShonanShinjuku.Ofuna'],
+  trainRailways:['odpt.Railway:JR-East.Yokosuka','odpt.Railway:JR-East.ShonanShinjuku','odpt.Railway:JR-East.SobuRapid',
+                 'odpt.Railway:JR-East.Utsunomiya','odpt.Railway:JR-East.Takasaki','odpt.Railway:JR-East.Tokaido'],
+  infoKeywords:['Yokosuka','ShonanShinjuku','SobuRapid','Narita'],
+  exclude:['高崎','籠原','前橋','熱海','小田原','国府津','平塚','茅ケ崎','藤沢','沼津','伊東'],
+  topPad:5,
+  minDwell:0,        // 大船での最低停車時分（分）。0＝着＋遅れ がそのまま見込発車の下限
+  arrOverride:[],    // 到着時刻の手入力（データに着時刻が無い場合）。例「1865S=19:33」
+  // 番線：ODPTのデータに番線が無い場合の補完（API値 > 列車番号ごとの指定 > 方面ごとの既定値）
+  platDefaultA:'', platDefaultB:'',
+  platOverride:[],   // 例：「962C=7」を1行1件
+  trKa:true, trEn:true, trZh:true,        // 個別列車：ひらがな・英語・中国語
+  infoKa:true, infoEn:true, infoZh:true,  // 運行情報欄
+  newsKa:false,                           // ニュース欄（ひらがな）
+  wxKa:true, wxEn:true, wxZh:true,        // 気象防災情報
+  gapHours:['6-22'],    // 電車の間隔注意を出す時間帯
+  gapMin:25,            // 運転間隔が開くとみなす分
+  wxTsunamiAreas:['茨城県','千葉県九十九里・外房','千葉県内房','東京湾内湾','伊豆諸島','小笠原諸島','相模湾・三浦半島'],
+  wxQuakeAreas:['神奈川県東部'],
+  wxMinScale:40,        // 地震情報の最小震度（40＝震度4）
+  rssList:[
+    '毎日速報|https://mainichi.jp/rss/etc/mainichi-flash.rss',
+    'NHK主要|https://www.nhk.or.jp/rss/news/cat0.xml',
+    'NHK経済|https://www.nhk.or.jp/rss/news/cat5.xml'
+  ]
+};
+const CFG_VER=3; // 設定の版。上げると旧版で保存したニュース配信元などを初期値に戻す
+
+/* ================= 辞書 ================= */
+// [日本語, 英語, 中国語(簡体), ID末尾]
+const DICT = [
+ ['東京','Tokyo','东京','Tokyo'],['品川','Shinagawa','品川','Shinagawa'],['新宿','Shinjuku','新宿','Shinjuku'],
+ ['渋谷','Shibuya','涩谷','Shibuya'],['池袋','Ikebukuro','池袋','Ikebukuro'],['大宮','Omiya','大宫','Omiya'],
+ ['宇都宮','Utsunomiya','宇都宫','Utsunomiya'],['小金井','Koganei','小金井','Koganei'],['古河','Koga','古河','Koga'],
+ ['久喜','Kuki','久喜','Kuki'],['逗子','Zushi','逗子','Zushi'],['久里浜','Kurihama','久里滨','Kurihama'],
+ ['横須賀','Yokosuka','横须贺','Yokosuka'],['鎌倉','Kamakura','镰仓','Kamakura'],['津田沼','Tsudanuma','津田沼','Tsudanuma'],
+ ['千葉','Chiba','千叶','Chiba'],['君津','Kimitsu','君津','Kimitsu'],['上総一ノ宮','Kazusa-Ichinomiya','上总一之宫','KazusaIchinomiya'],
+ ['成田空港','Narita Airport','成田机场','NaritaAirport'],['鹿島神宮','Kashima-Jingu','鹿岛神宫','KashimaJingu'],
+ ['成田','Narita','成田','Narita'],['佐倉','Sakura','佐仓','Sakura'],['木更津','Kisarazu','木更津','Kisarazu'],
+ ['蘇我','Soga','苏我','Soga'],['横浜','Yokohama','横滨','Yokohama'],['大船','Ofuna','大船','Ofuna'],
+ ['錦糸町','Kinshicho','锦系町','Kinshicho'],['戸塚','Totsuka','户塚','Totsuka'],['北鎌倉','Kita-Kamakura','北镰仓','KitaKamakura'],
+ ['東逗子','Higashi-Zushi','东逗子','HigashiZushi'],['田浦','Taura','田浦','Taura'],['衣笠','Kinugasa','衣笠','Kinugasa'],
+ ['武蔵小杉','Musashi-Kosugi','武藏小杉','MusashiKosugi'],['西大井','Nishi-Oi','西大井','NishiOi'],
+ ['白岡','Shiraoka','白冈','Shiraoka'],['成東','Naruto','成东','Naruto'],
+ // 小田原～高崎系統（表示対象外）：API解決に失敗しても除外できるよう辞書にも登録
+ ['高崎','Takasaki','高崎','Takasaki'],['籠原','Kagohara','笼原','Kagohara'],['前橋','Maebashi','前桥','Maebashi'],
+ ['熱海','Atami','热海','Atami'],['小田原','Odawara','小田原','Odawara'],['国府津','Kozu','国府津','Kozu'],
+ ['平塚','Hiratsuka','平塚','Hiratsuka'],['茅ケ崎','Chigasaki','茅崎','Chigasaki'],['藤沢','Fujisawa','藤泽','Fujisawa'],
+ ['沼津','Numazu','沼津','Numazu'],['伊東','Ito','伊东','Ito']
+];
+const DICT_JA = {}; DICT.forEach(d=>DICT_JA[d[0]]=d);
+
+// 行先の書き換え（日本語・英語・中国語）
+const REWRITE = {
+ '久里浜':['鎌倉・逗子・久里浜','Kamakura/Zushi/Kurihama','镰仓・逗子・久里滨'],
+ '横須賀':['鎌倉・逗子・横須賀','Kamakura/Zushi/Yokosuka','镰仓・逗子・横须贺'],
+ '逗子':['鎌倉・逗子','Kamakura/Zushi','镰仓・逗子'],
+ '津田沼':['東京・津田沼','Tokyo/Tsudanuma','东京・津田沼'],
+ '千葉':['東京・千葉','Tokyo/Chiba','东京・千叶'],
+ '君津':['東京・君津','Tokyo/Kimitsu','东京・君津'],
+ '上総一ノ宮':['東京・上総一ノ宮','Tokyo/Kazusa-Ichinomiya','东京・上总一之宫'],
+ '成田空港':['東京・成田空港','Tokyo/Narita Airport','东京・成田机场'],
+ '鹿島神宮':['東京・鹿島神宮','Tokyo/Kashima-Jingu','东京・鹿岛神宫'],
+ '成田':['東京・成田','Tokyo/Narita','东京・成田'],
+ '成東':['東京・成東','Tokyo/Naruto','东京・成东'],
+ '佐倉':['東京・佐倉','Tokyo/Sakura','东京・佐仓'],
+ '宇都宮':['新宿・宇都宮','Shinjuku/Utsunomiya','新宿・宇都宫'],
+ '小金井':['新宿・小金井','Shinjuku/Koganei','新宿・小金井'],
+ '古河':['新宿・古河','Shinjuku/Koga','新宿・古河'],
+ '白岡':['新宿・白岡','Shinjuku/Shiraoka','新宿・白冈'],
+ '籠原':['新宿・籠原','Shinjuku/Kagohara','新宿・笼原'],
+ '高崎':['新宿・高崎','Shinjuku/Takasaki','新宿・高崎'],
+ '前橋':['新宿・前橋','Shinjuku/Maebashi','新宿・前桥'],
+ '新前橋':['新宿・新前橋','Shinjuku/Shin-Maebashi','新宿・新前桥']
+};
+const SOUTH = new Set(['逗子','久里浜','横須賀','鎌倉','東逗子','田浦','衣笠','北鎌倉']);
+const TSOUTH = new Set(['藤沢','辻堂','茅ケ崎','平塚','大磯','二宮','国府津','鴨宮','小田原','熱海','三島','沼津','伊東','伊豆急下田']);
+// 大船から見て「手前・当駅」になる行先（この向きの列車は大船から先へは来ない）
+const BEHIND_UP=new Set([...SOUTH,...TSOUTH,'大船']);
+const BEHIND_DOWN=new Set(['大船','戸塚','東戸塚','保土ケ谷','横浜','新川崎','武蔵小杉','西大井','品川','新橋','東京','渋谷','新宿','池袋']);
+const RAILNAME = {Yokosuka:'横須賀線',ShonanShinjuku:'湘南新宿ライン',SobuRapid:'総武快速線',Utsunomiya:'宇都宮線',
+                  Narita:'成田エクスプレス',Takasaki:'高崎線',Tokaido:'東海道線'};
+
+// 路線名・種別の3言語表記 [日本語, 英語, 中国語]
+const LINE_NAMES = {'横須賀線':['横須賀線','Yokosuka Line','横须贺线'],
+  '湘南新宿ライン':['湘南新宿ライン','Shonan-Shinjuku Line','湘南新宿线'],
+  '成田エクスプレス':['成田エクスプレス','Narita Express','成田特快']};
+const TYPE_NAMES = {local:['普通','Local','普通'], ltd:['特急','Limited Express','特快'],
+  utsu:['宇都宮線内快速','Utsunomiya Line Rapid','宇都宫线内快速']};
+
+const LINE_STYLE = {'横須賀線':'#0a5bd6','湘南新宿ライン':'#f57c00','成田エクスプレス':'#d90000'};
+
+const HEAD = {
+ A:['▲横須賀線上り（東京・千葉方面）、湘南新宿ライン（渋谷・新宿・池袋方面）、成田エクスプレス（成田空港方面）',
+    '▲ Yokosuka Line Inbound (for Tokyo / Chiba), Shonan-Shinjuku Line (for Shibuya / Shinjuku / Ikebukuro), Narita Express (for Narita Airport)'],
+ B:['▼横須賀線下り（鎌倉・逗子・横須賀・久里浜方面）、湘南新宿ライン（鎌倉・逗子方面）',
+    '▼ Yokosuka Line Outbound (for Kamakura / Zushi / Yokosuka / Kurihama), Shonan-Shinjuku Line (for Kamakura / Zushi)']
+};
+
+/* ================= 純粋ロジック ================= */
+const pad2 = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const hhmm = d => pad2(d.getHours())+':'+pad2(d.getMinutes());
+
+// 運行日（04:00 区切り）
+function serviceDate(now){ const d=new Date(now.getTime()-4*3600e3); return new Date(d.getFullYear(),d.getMonth(),d.getDate()); }
+function toDate(sd, t){
+  const m=/^(\d{1,2}):(\d{2})/.exec(t||''); if(!m) return null;
+  const h=+m[1]; const dt=new Date(sd.getFullYear(),sd.getMonth(),sd.getDate(),h,+m[2],0);
+  if(h<4) dt.setDate(dt.getDate()+1);
+  return dt;
+}
+function calType(sd, holidays){
+  const dow=sd.getDay();
+  if(dow===0 || (holidays && holidays.has(ymd(sd)))) return 'holiday';
+  if(dow===6) return 'saturday';
+  return 'weekday';
+}
+function calMatches(calId, type, dateStr){
+  const c=Array.isArray(calId)?calId.join(','):(calId||'');
+  if(/\d{4}-\d{2}-\d{2}/.test(c)) return c.indexOf(dateStr)>=0;
+  if(/SaturdayHoliday/i.test(c)) return type!=='weekday';
+  if(/Saturday/i.test(c)) return type==='saturday';
+  if(/Holiday|Sunday/i.test(c)) return type==='holiday';
+  if(/Weekday/i.test(c)) return type==='weekday';
+  return false;
+}
+const asArr = v => v==null?[]:(Array.isArray(v)?v:[v]);
+const jaOf = v => (typeof v==='string')?v:(v&&(v.ja||v['ja-Hrkt']))||'';
+
+function normalizeTT(arr, type, dateStr){
+  const out=[], seen=new Set();
+  for(const it of arr||[]){
+    if(!calMatches(it['odpt:calendar'],type,dateStr)) continue;
+    const rw=String(it['odpt:railway']||'').split('.').pop();
+    for(const o of it['odpt:stationTimetableObject']||[]){
+      const t=o['odpt:departureTime']; if(!t) continue;
+      const n=o['odpt:trainNumber']||'';
+      const k=n+'|'+t; if(seen.has(k)) continue; seen.add(k);
+      out.push({t,n,ty:o['odpt:trainType']||'',d:asArr(o['odpt:destinationStation']),o:!!o['odpt:isOrigin'],rw,
+        p:String(o['odpt:platformNumber']==null?'':o['odpt:platformNumber']),
+        c:parseInt(o['odpt:carComposition'],10)||0,
+        a:o['odpt:arrivalTime']||''});   // 大船着時刻（長時間停車の見込計算用。データに無ければ空）
+    }
+  }
+  return out;
+}
+
+function destTriple(ja,en){
+  if(REWRITE[ja]) return REWRITE[ja];
+  const d=DICT_JA[ja];
+  return [ja, d?d[1]:(en||ja), d?d[2]:ja];
+}
+
+function makeStationInfo(map){
+  return function(id){
+    if(!id) return {ja:'',en:''};
+    if(map && map[id]) return map[id];
+    const tail=String(id).split('.').pop();
+    for(const d of DICT){ if(d[3]===tail || (d[3]==='NaritaAirport' && /^NaritaAirport/.test(tail))) return {ja:d[0],en:d[1]}; }
+    return {ja:tail,en:tail};
+  };
+}
+
+// 発車標データの組み立て
+function buildBoard(o){
+  const {tt,trains,now,cfg,stationInfo:si,sd}=o;
+  const out={A:[],B:[],mis:[]};
+  const ov={}; (cfg.platOverride||[]).forEach(l=>{const m=/^\s*([^=\s]+)\s*=\s*(\d+)/.exec(l); if(m) ov[m[1]]=m[2];});
+  const num=v=>(String(v||'').match(/\d+/)||[''])[0];
+  const arrOv={}; (cfg.arrOverride||[]).forEach(l=>{const m=/^\s*([^=\s]+)\s*=\s*(\d{1,2}:\d{2})/.exec(l); if(m) arrOv[m[1]]=m[2];});
+  const minDwell=Math.max(0,Number(cfg.minDwell)||0);
+  for(const e of tt){
+    // 向き（上りA／下りB）は時刻表の列車番号で決める：偶数＝上り・奇数＝下り（成田エクスプレスだけ逆）。
+    // 走行中の行先が変わっても向きは変わらない。番号から決められない列車だけ、従来どおり行先の駅名で決める。
+    const isLtd=/LimitedExpress|NaritaExpress|NEX/i.test(e.ty||'');
+    const pm=/^(\d+)[A-Za-z]*$/.exec(String(e.n||'').trim());
+    const ttDests=(e.d||[]).map(si);
+    const ttLast=ttDests[ttDests.length-1]||{ja:'',en:''};
+    const sideByDest=SOUTH.has(ttLast.ja)?'B':'A';
+    const side=pm?(((+pm[1])%2===0)!==isLtd?'A':'B'):sideByDest;
+    if(pm && side!==sideByDest && ttLast.ja) out.mis.push(e.n+'('+ttLast.ja+')');   // 番号の向きと時刻表の行先の向きが食い違う列車（診断用）
+    // 行先：運行情報（Train）に実際の行先があればそれを優先する。ただし
+    //  ・駅名に変換できない行先は使わない（時刻表の行先に戻す）
+    //  ・向きと逆側（手前・大船止まり）になった行先の列車は、大船から先へは来ないので表示しない
+    //  ・走行中の情報が無い列車は必ず時刻表のまま表示する（番号が変わって続く列車などを消さない）
+    const trx=trains && trains[e.n];
+    let live=(trx&&trx.dest&&trx.dest.length)?trx.dest.map(si).filter(x=>x.ja):[];
+    if(live.some(x=>/^[A-Za-z0-9_.\-]+$/.test(x.ja))) live=[];
+    if(live.length){
+      const bh=side==='A'?BEHIND_UP:BEHIND_DOWN;
+      const ahead=live.filter(x=>!bh.has(x.ja));            // 連結列車は、手前になった側を除いて判定する
+      if(!ahead.length) continue;                            // すべて手前・大船止まり → 大船から先へは来ない
+      live=ahead;
+      if(side==='B' && !live.every(x=>SOUTH.has(x.ja)||TSOUTH.has(x.ja))) live=[];   // 下りで行先の位置が判定できない場合は時刻表の行先
+    }
+    const dests=live.length?live:ttDests; const last=dests[dests.length-1]||{ja:'',en:''};
+    const dja=last.ja;
+    if((cfg.exclude||[]).includes(dja)) continue;
+    let line;
+    if(isLtd){ if(dja.indexOf('空港')<0) continue; line='成田エクスプレス'; }
+    // 3000M番台（早朝深夜の大船～逗子 区間運転）は湘南新宿ラインの車種のため湘南新宿ライン表記
+    else if(e.rw==='ShonanShinjuku' || /Y$/.test(e.n) || /^3\d{3}M$/.test(e.n)) line='湘南新宿ライン';
+    else line='横須賀線';
+    if(side==='B' && isLtd) continue;
+    const sched=toDate(sd,e.t); if(!sched) continue;
+    const tr=trains && trains[e.n];
+    const delaySec=tr?(tr.delay||0):0;
+    // 見込発車 ＝ max(時刻表の発車, 時刻表の着 ＋ 遅れ ＋ 最低停車時分)。着時刻が無い列車は着＝発として扱う
+    const arrStr=arrOv[e.n]||e.a;
+    let arr=arrStr?toDate(sd,arrStr):null;
+    if(!arr || arr.getTime()>sched.getTime()) arr=sched;
+    const estArr=arr.getTime()+delaySec*1000;
+    const estDepMs=Math.max(sched.getTime(), estArr+minDwell*60000);
+    const lateSec=Math.round((estDepMs-sched.getTime())/1000);
+    const delayed=lateSec>120;             // 見込発車が定刻より2分以内（停車余裕で回復する場合を含む）なら定刻扱い
+    const delayMin=delayed?Math.ceil(lateSec/60):0;
+    const est=delayed?new Date(sched.getTime()+delayMin*60000):sched;
+    if(est.getTime()<=now.getTime()) continue;
+    // ⑥ 現在地：A＝北鎌倉発車済み／B＝戸塚発車済み（大船に向かって走行中）。それ以外は「現在地 駅名」
+    let pos='';
+    if(delayed && tr && tr.from){
+      const fj=si(tr.from).ja;
+      if(side==='A' && fj==='北鎌倉' && tr.to) pos='北鎌倉発車済み';
+      else if(side==='B' && fj==='戸塚' && tr.to) pos='戸塚発車済み';
+      else pos='現在地 '+fj;
+    }
+    // 路線A・列番末尾Sで11両として取得した列車は、逗子で増結して15両になるか判定できないため、
+    // 鎌倉に到着する（直前の駅が鎌倉以降になる）まで両数を非表示にする。位置が取れない場合も非表示。
+    let carsV=(tr&&tr.cars)||e.c||0, carsHold=false;
+    if(side==='A' && /S$/.test(e.n) && carsV===11 && !e.o){
+      const tail=tr&&tr.from?String(tr.from).split('.').pop():'';
+      if(!tail || PRE_KAMAKURA.has(tail)){ carsV=0; carsHold=true; }
+    }
+    out[side].push({no:e.n,line,isLtd,side,sched,est,arrEst:new Date(estArr),delayed,delayMin,pos,origin:e.o,
+      cars:carsV, carsHold,
+      plat:num(e.p)||ov[e.n]||num(side==='A'?cfg.platDefaultA:cfg.platDefaultB),
+      dest:destTriple(dja,last.en), dja,
+      kind:(side==='A' && line==='湘南新宿ライン' && /^4\d{3}Y$/.test(e.n))?'utsu':(isLtd?'ltd':'local')});
+  }
+  for(const k of ['A','B']) out[k].sort((a,b)=>a.est-b.est||a.sched-b.sched);
+  return out;
+}
+
+function railLabel(id){
+  const tail=String(id||'').split('.').pop();
+  for(const k in RAILNAME) if(String(id||'').indexOf(k)>=0) return RAILNAME[k];
+  return tail;
+}
+// 路線名キーワード（路線IDが空のデータで本文から判定する用）
+const INFO_NAMES=['横須賀線','湘南新宿ライン','総武快速線','成田エクスプレス'];   // 宇都宮線は対象外（烏山線直通・宇都宮以北など直通区間外の情報が多いため）
+function infoRailId(it){
+  const r=it['odpt:railway']; return Array.isArray(r)?r.join(','):(r||'');
+}
+function buildInfo(list, kws){
+  const parts=[], seen=new Set();
+  for(const it of list||[]){
+    const rid=infoRailId(it);
+    const st=jaOf(it['odpt:trainInformationStatus']);
+    const tx=jaOf(it['odpt:trainInformationText']);
+    if(!st && !tx) continue;
+    // ① 路線IDが対象路線 ② 路線IDが空のときは本文の先頭付近に対象の路線名がある場合も拾う
+    const byId=(kws||[]).some(k=>rid.indexOf(k)>=0);
+    const byText=!rid && INFO_NAMES.some(n=>tx.slice(0,40).indexOf(n)>=0 || st.indexOf(n)>=0);
+    if(!byId && !byText) continue;
+    if(/平常/.test(st||tx) && !/遅|見合|運休|運転/.test(tx.replace(/平常運転/g,''))) continue;
+    const label=byId?railLabel(rid):'';
+    const s=(label?'【'+label+'】':'')+(st&&tx.indexOf(st)<0?st+'：':'')+tx;
+    if(seen.has(s)) continue; seen.add(s); parts.push(s);
+  }
+  return parts.join('　　');
+}
+
+// ⑨ 両数バッジ：列番末尾の英字×両数で背景色を決める。指定外は数字のみ（背景なし）
+const CAR_COLORS={blue:'#0a5bd6',yellow:'#d9a400',orange:'#f57c00',green:'#16a34a',gray:'#6b7280',red:'#d90000'};
+const CAR_RULES={'S15':'blue','S11':'yellow','Y15':'orange','Y10':'green','M12':'gray','M6':'red','M15':'orange','M10':'green'};
+// 交互表示（16秒周期）：[N両]4秒→[NCars]4秒→[足元]2秒→[色名]2秒→[Wait]2秒→[○○Line]2秒（全て同じ背景色・白文字）
+const CAR_LABELS={blue:['青色','BlueLine'],yellow:['黄色','YellowLine'],orange:['橙色','OrangeLine'],
+                  green:['緑色','GreenLine'],gray:['灰色','GrayLine'],red:['赤色','RedLine']};
+function carBadge(no,cars,tSec){
+  const n=parseInt(cars,10); if(!n) return null;
+  const suf=String(no||'').trim().slice(-1).toUpperCase();
+  const k=CAR_RULES[suf+n];
+  if(!k) return {text:String(n),bg:''};                 // 指定外は数字のみ
+  const p=((tSec||0)%16+16)%16, L=CAR_LABELS[k];
+  const text=p<4?n+'両':p<8?n+'Cars':p<10?'足元':p<12?L[0]:p<14?'Wait':L[1];
+  return {text,bg:CAR_COLORS[k]};
+}
+
+// 「N分」のひらがな（いっぷん・さんぷん・じゅっぷん…）
+function minKana(n){
+  const ones=['','いっぷん','にふん','さんぷん','よんぷん','ごふん','ろっぷん','ななふん','はっぷん','きゅうふん'];
+  const tens=['','じゅう','にじゅう','さんじゅう','よんじゅう','ごじゅう','ろくじゅう','ななじゅう','はちじゅう','きゅうじゅう'];
+  n=Math.round(n); if(n<1||n>99) return n+'ふん';
+  const t=Math.floor(n/10), o=n%10;
+  if(o===0) return t===1?'じゅっぷん':tens[t].replace(/じゅう$/,'じゅっぷん');
+  return tens[t]+ones[o];
+}
+
+/* ================= ひらがな・言語切替（個別列車） ================= */
+// 駅名の読み（行先の書き換え「鎌倉・逗子」等は「・」で分けて読みを当てる）
+const KANA={'東京':'とうきょう','品川':'しながわ','新宿':'しんじゅく','渋谷':'しぶや','池袋':'いけぶくろ','大宮':'おおみや',
+ '宇都宮':'うつのみや','小金井':'こがねい','古河':'こが','久喜':'くき','白岡':'しらおか','逗子':'ずし','久里浜':'くりはま',
+ '横須賀':'よこすか','鎌倉':'かまくら','津田沼':'つだぬま','千葉':'ちば','君津':'きみつ','上総一ノ宮':'かずさいちのみや',
+ '成田空港':'なりたくうこう','鹿島神宮':'かしまじんぐう','成田':'なりた','成東':'なるとう','佐倉':'さくら','木更津':'きさらづ',
+ '蘇我':'そが','横浜':'よこはま','大船':'おおふな','錦糸町':'きんしちょう','戸塚':'とつか','北鎌倉':'きたかまくら',
+ '東逗子':'ひがしずし','田浦':'たうら','衣笠':'きぬがさ','武蔵小杉':'むさしこすぎ','西大井':'にしおおい'};
+const hiraDest=ja=>String(ja).split('・').map(s=>KANA[s]||s).join('・');
+const LINE_KA={'横須賀線':'よこすかせん','湘南新宿ライン':'しょうなんしんじゅくライン','成田エクスプレス':'なりたエクスプレス'};
+// 両数のひらがな（じゅうごりょう）
+function carKana(n){
+  const d=['','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
+  if(n<1||n>19) return n+'りょう';
+  return (n>=10?'じゅう'+d[n-10]:d[n])+'りょう';
+}
+const CAR_KANA={blue:'あおいろ',yellow:'きいろ',orange:'だいだいいろ',green:'みどりいろ',gray:'はいいろ',red:'あかいろ'};
+// 言語の持ち時間（秒）：日本語4→ひらがな4→英語2→中国語2。チェックを外した言語は飛ばして循環する
+const LANG_D={ja:4,ka:4,en:2,zh:2};
+function langList(fl){ const a=['ja']; if(fl&&fl.ka) a.push('ka'); if(fl&&fl.en) a.push('en'); if(fl&&fl.zh) a.push('zh'); return a; }
+function langAt(ts,list){
+  const tot=list.reduce((x,l)=>x+LANG_D[l],0); let p=((ts%tot)+tot)%tot;
+  for(const l of list){ if(p<LANG_D[l]) return {l,wt:p,total:tot,cyc:Math.floor(ts/tot)}; p-=LANG_D[l]; }
+  return {l:'ja',wt:0,total:tot,cyc:0};
+}
+// ⑨ 両数バッジ（言語選択に応じた循環）：[N両]4→[ひらがな]4→[NCars]2→[足元]2→[色]2→[あしもと]2→[ひらがな色]2→[Wait]2→[○○Line]2
+function carBadgeL(no,cars,tSec,fl){
+  const n=parseInt(cars,10); if(!n) return null;
+  const suf=String(no||'').trim().slice(-1).toUpperCase(), k=CAR_RULES[suf+n];
+  if(!k) return {text:String(n),bg:''};
+  const g=[[n+'両',4]]; if(fl&&fl.ka) g.push([carKana(n),4]); if(fl&&fl.en) g.push([n+'Cars',2]);
+  g.push(['足元',2],[CAR_LABELS[k][0],2]);
+  if(fl&&fl.ka) g.push(['あしもと',2],[CAR_KANA[k],2]);
+  if(fl&&fl.en) g.push(['Wait',2],[CAR_LABELS[k][1],2]);
+  const tot=g.reduce((x,y)=>x+y[1],0); let p=(((tSec||0)%tot)+tot)%tot;
+  for(const [t,d] of g){ if(p<d) return {text:t,bg:CAR_COLORS[k]}; p-=d; }
+  return {text:g[0][0],bg:CAR_COLORS[k]};
+}
+// ⑥ 備考（遅れ・現在地・大船始発）。項目ごとに言語循環を1周ずつ見せる
+function noteTexts(it){
+  const out=[], nm=x=>DICT_JA[x]||[];
+  if(it.delayed){
+    out.push({ja:'遅れ'+it.delayMin+'分',ka:'おくれ'+minKana(it.delayMin),en:'Delay '+it.delayMin+' min',zh:'晚点'+it.delayMin+'分钟',c:'var(--led-red)'});
+    if(it.pos){
+      const m=/^(.+)発車済み$/.exec(it.pos);
+      if(m) out.push({ja:it.pos,ka:hiraDest(m[1])+'はっしゃずみ',en:'Left '+(nm(m[1])[1]||m[1]),zh:'已从'+(nm(m[1])[2]||m[1])+'发车',c:'var(--led-amber)'});
+      else{ const x=it.pos.replace(/^現在地\s*/,'');
+        out.push({ja:it.pos,ka:'げんざいち '+hiraDest(x),en:'Now at '+(nm(x)[1]||x),zh:'当前位置 '+(nm(x)[2]||x),c:'var(--led-amber)'}); }
+    }
+  }
+  if(it.origin) out.push({ja:'大船始発',ka:'おおふなしはつ',en:'Ofuna Origin',zh:'大船始发',c:'var(--led-green)'});
+  return out;
+}
+// 運行情報の英語・中国語（配信データにその言語の本文がある項目だけで組み立てる。無ければ空）
+const INFO_LINE_L={'総武快速線':['Sobu Rapid Line','总武快速线'],'宇都宮線':['Utsunomiya Line','宇都宫线']};
+const infoLangOf=(v,l)=>(v&&typeof v==='object')?(l==='en'?(v.en||''):(v['zh-Hans']||v['zh-CN']||v.zh||'')):'';
+function buildInfoL(list,kws,l){
+  const parts=[], seen=new Set(), idx=l==='en'?0:1;
+  for(const it of list||[]){
+    const rid=infoRailId(it);
+    const st=jaOf(it['odpt:trainInformationStatus']), tx=jaOf(it['odpt:trainInformationText']);
+    if(!st && !tx) continue;
+    const byId=(kws||[]).some(k=>rid.indexOf(k)>=0);
+    const byText=!rid && INFO_NAMES.some(n=>tx.slice(0,40).indexOf(n)>=0 || st.indexOf(n)>=0);
+    if(!byId && !byText) continue;
+    if(/平常/.test(st||tx) && !/遅|見合|運休|運転/.test(tx.replace(/平常運転/g,''))) continue;
+    const t2=infoLangOf(it['odpt:trainInformationText'],l), s2=infoLangOf(it['odpt:trainInformationStatus'],l);
+    if(!t2 && !s2) continue;
+    const jl=byId?railLabel(rid):'';
+    const lab=jl?((LINE_NAMES[jl]||INFO_LINE_L[jl]||[jl,jl,jl])[l==='en'?(LINE_NAMES[jl]?1:0):(LINE_NAMES[jl]?2:1)]):'';
+    const body=(s2&&t2.indexOf(s2)<0?s2+(l==='en'?': ':'：'):'')+t2;
+    const str=(lab?(l==='en'?'['+lab+'] ':'【'+lab+'】'):'')+body;
+    if(seen.has(str)) continue; seen.add(str); parts.push(str);
+  }
+  return parts.join('　　');
+}
+// 上りで、鎌倉より手前（逗子での増結前）にあたる駅（駅IDの末尾）
+const PRE_KAMAKURA=new Set(['Kurihama','Kinugasa','Yokosuka','Taura','HigashiZushi','Zushi']);
+
+/* ================= 電車の間隔注意 ================= */
+// 「6-22」形式の時間帯（複数可）。開始＞終了なら日をまたぐ（例 22-2）。開始＝終了は終日
+function parseHours(lines){
+  const out=[];
+  for(const l of lines||[]){
+    const m=/^\s*(\d{1,2})(?::\d{2})?\s*[-~〜～ー－−–]\s*(\d{1,2})(?::\d{2})?\s*$/.exec(String(l));
+    if(m){ const s=+m[1], e=+m[2]; if(s<=24&&e<=24) out.push([s,e]); }
+  }
+  return out;
+}
+function inHours(now,ranges){
+  if(!ranges||!ranges.length) return false;
+  const h=now.getHours()+now.getMinutes()/60;
+  return ranges.some(([s,e])=> s===e ? true : (s<e ? (h>=s&&h<e) : (h>=s||h<e)));
+}
+// blk=[1段目,2段目]（同じ方面）。a：1段目の発車後 T分以上 列車が来ない／b：1段目の到着予想まで T分以上ある
+function gapAlerts(blk,now,cfg){
+  const T=Math.max(1,Number(cfg.gapMin)||25)*60000;
+  const r1=blk&&blk[0], r2=blk&&blk[1];
+  const a=!!(r1&&r2&&(r2.est-r1.est)>=T);
+  const b=!!(r1&&((r1.arrEst||r1.est)-now)>=T);
+  return {a,b};
+}
+function gapTexts(kind,T){
+  T=Math.round(T);
+  if(kind==='a') return ['↑この電車が発車したあと　しばらくの間列車の間隔が開きます↑',
+    '↑このでんしゃがはっしゃしたあと　しばらくのあいだ　れっしゃのかんかくがあきます↑',
+    '↑Long gap between trains after this one departs↑',
+    '↑本趟列车发车后　列车间隔将变长↑'];
+  return [T+'分以上　電車は到着しない予想です', minKana(T)+'いじょう　でんしゃはとうちゃくしないよそうです',
+    'No train expected to arrive for '+T+' min or more', '预计'+T+'分钟以上没有列车到达'];
+}
+// 2段目（4段目）の表示計画：列車情報 I秒 → [b]12秒 → [a]12秒（12秒＝日本語4・ひらがな4・英語2・中国語2）
+function gapView(hasR2,a,b,ts,I){
+  if(!a&&!b) return null;
+  const W=12, head=hasR2?I:0, total=head+W*((a?1:0)+(b?1:0));
+  const p=((ts%total)+total)%total;
+  if(p<head) return {kind:'info'};
+  let q=p-head, kind=b?'b':'a';
+  if(b&&a&&q>=W){ q-=W; kind='a'; }
+  return {kind,li:q<4?0:q<8?1:q<10?2:3};
+}
+
+/* ================= 気象警報（津波）・地震情報：P2P地震情報（気象庁情報の中継）の形式 ================= */
+const WX_QUAKE_MIN=30;     // 地震情報を表示しておく時間（分）
+const WX_TSU_MAX_H=48;     // 津波情報が解除されないまま古くなった場合に表示をやめる時間
+const TSU_AREAS=['北海道太平洋沿岸東部','北海道太平洋沿岸中部','北海道太平洋沿岸西部','北海道日本海沿岸北部','北海道日本海沿岸南部','オホーツク海沿岸',
+ '青森県日本海沿岸','青森県太平洋沿岸','陸奥湾','岩手県','宮城県','秋田県','山形県','福島県','茨城県','千葉県九十九里・外房','千葉県内房','東京湾内湾',
+ '伊豆諸島','小笠原諸島','相模湾・三浦半島','新潟県上中下越','佐渡','富山県','石川県能登','石川県加賀','福井県','静岡県','愛知県外海','伊勢・三河湾',
+ '三重県南部','京都府','兵庫県北部','大阪府','兵庫県瀬戸内海沿岸','淡路島南部','和歌山県','鳥取県','島根県出雲・石見','隠岐','岡山県','広島県',
+ '山口県日本海沿岸','山口県瀬戸内海沿岸','香川県','愛媛県宇和海沿岸','愛媛県瀬戸内海沿岸','徳島県','高知県','福岡県瀬戸内海沿岸','福岡県日本海沿岸',
+ '有明・八代海','佐賀県北部','長崎県西方','壱岐・対馬','熊本県天草灘沿岸','大分県瀬戸内海沿岸','大分県豊後水道沿岸','宮崎県','鹿児島県東部',
+ '種子島・屋久島地方','奄美群島・トカラ列島','鹿児島県西部','沖縄本島地方','大東島地方','宮古島・八重山地方'];
+const TSU_METRO=['茨城県','千葉県九十九里・外房','千葉県内房','東京湾内湾','伊豆諸島','小笠原諸島','相模湾・三浦半島'];
+const PREFS=['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県',
+ '石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県',
+ '広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+const QUAKE_AREAS=PREFS.concat(['東京都23区','東京都多摩東部','東京都多摩西部','神奈川県東部','神奈川県西部','千葉県北東部','千葉県北西部','千葉県南部',
+ '埼玉県北部','埼玉県南部','埼玉県秩父','茨城県北部','茨城県南部','栃木県北部','栃木県南部','群馬県北部','群馬県南部','山梨県東部・富士五湖','山梨県中・西部',
+ '静岡県伊豆','静岡県東部','静岡県中部','静岡県西部']);
+const SCALE_JA={10:'1',20:'2',30:'3',40:'4',45:'5弱',50:'5強',55:'6弱',60:'6強',70:'7',46:'5弱以上'};
+const scaleEn=v=>'Shindo '+String(SCALE_JA[v]||v).replace('弱以上','-lower+').replace('弱','-lower').replace('強','-upper');
+const G_JA={MajorWarning:'大津波警報',Warning:'津波警報',Watch:'津波注意報',Unknown:'津波予報'};
+const G_EN={MajorWarning:'Major Tsunami Warning',Warning:'Tsunami Warning',Watch:'Tsunami Advisory',Unknown:'Tsunami Forecast'};
+const G_ZH={MajorWarning:'大海啸警报',Warning:'海啸警报',Watch:'海啸注意报',Unknown:'海啸预报'};
+const PREF_EN={'北海道':'Hokkaido','青森県':'Aomori','岩手県':'Iwate','宮城県':'Miyagi','秋田県':'Akita','山形県':'Yamagata','福島県':'Fukushima','茨城県':'Ibaraki',
+ '栃木県':'Tochigi','群馬県':'Gunma','埼玉県':'Saitama','千葉県':'Chiba','東京都':'Tokyo','神奈川県':'Kanagawa','新潟県':'Niigata','富山県':'Toyama','石川県':'Ishikawa',
+ '福井県':'Fukui','山梨県':'Yamanashi','長野県':'Nagano','岐阜県':'Gifu','静岡県':'Shizuoka','愛知県':'Aichi','三重県':'Mie','滋賀県':'Shiga','京都府':'Kyoto',
+ '大阪府':'Osaka','兵庫県':'Hyogo','奈良県':'Nara','和歌山県':'Wakayama','鳥取県':'Tottori','島根県':'Shimane','岡山県':'Okayama','広島県':'Hiroshima','山口県':'Yamaguchi',
+ '徳島県':'Tokushima','香川県':'Kagawa','愛媛県':'Ehime','高知県':'Kochi','福岡県':'Fukuoka','佐賀県':'Saga','長崎県':'Nagasaki','熊本県':'Kumamoto','大分県':'Oita',
+ '宮崎県':'Miyazaki','鹿児島県':'Kagoshima','沖縄県':'Okinawa'};
+const DIR_EN={'東部':'East','西部':'West','南部':'South','北部':'North','中部':'Central','北東部':'Northeast','北西部':'Northwest','南東部':'Southeast','南西部':'Southwest','23区':'23 Wards'};
+const AREA_EN={'東京湾内湾':'Inner Tokyo Bay','相模湾・三浦半島':'Sagami Bay & Miura Peninsula','千葉県九十九里・外房':'Chiba (Kujukuri & Outer Boso)','千葉県内房':'Chiba (Inner Boso)',
+ '伊豆諸島':'Izu Islands','小笠原諸島':'Ogasawara Islands','東京都23区':'Tokyo 23 Wards','東京都多摩東部':'Tokyo Tama East','東京都多摩西部':'Tokyo Tama West','静岡県伊豆':'Shizuoka Izu'};
+function areaEn(n){
+  if(AREA_EN[n]) return AREA_EN[n];
+  for(const p in PREF_EN){ if(n.indexOf(p)===0){ const r=n.slice(p.length); return PREF_EN[p]+(r?' '+(DIR_EN[r]||r):''); } }
+  return n;
+}
+const ZH_MAP={'県':'县','東':'东','関':'关','島':'岛','諸':'诸','葉':'叶','潟':'泻','庫':'库','賀':'贺','広':'广','豊':'丰','長':'长','沖':'冲','縄':'绳','児':'儿','鳥':'鸟',
+ '岡':'冈','愛':'爱','馬':'马','浜':'滨','奥':'奥','種':'种','屋':'屋','壱':'壹','隠':'隐','淡':'淡','楽':'乐'};
+const areaZh=n=>String(n).replace(/./g,c=>ZH_MAP[c]||c);
+// 受信日時 "2006/01/02 15:04:05(.999)" → ms（日本時間）
+function p2pTime(s){ if(!s) return 0; const t=new Date(String(s).replace(/\//g,'-').replace(' ','T')+'+09:00').getTime(); return isNaN(t)?0:t; }
+const hm2=ms=>{const d=new Date(ms); return pad2(d.getHours())+':'+pad2(d.getMinutes());};
+const tgHit=(name,tg)=>(tg||[]).some(t=>name.indexOf(t)>=0||t.indexOf(name)>=0);
+function tsuBuild(m,cfg){
+  if(!m||m.cancelled||!(m.areas||[]).length) return null;
+  const hit=m.areas.filter(a=>a&&a.name&&tgHit(a.name,cfg.wxTsunamiAreas));
+  if(!hit.length) return null;
+  const P={ja:[],en:[],zh:[]}; let top='';
+  for(const g of ['MajorWarning','Warning','Watch','Unknown']){
+    const names=hit.filter(a=>a.grade===g).map(a=>a.name); if(!names.length) continue;
+    if(!top) top=g;
+    const sh=names.slice(0,3), more=names.length-sh.length;
+    P.ja.push('【'+G_JA[g]+'】'+sh.join('・')+(more?'ほか'+more+'区域':''));
+    P.en.push('['+G_EN[g]+'] '+sh.map(areaEn).join(', ')+(more?' +'+more+' more':''));
+    P.zh.push('【'+G_ZH[g]+'】'+sh.map(areaZh).join('、')+(more?'等'+names.length+'个区域':''));
+  }
+  if(!top) return null;
+  const sev=top==='MajorWarning'||top==='Warning';
+  return {kind:'tsunami',id:m.id,ts:p2pTime(m.time),tag:'気象警報',tagK:'きしょうけいほう',
+    ja:P.ja.join('　')+'　'+(sev?'ただちに高台へ避難を':'海岸から離れてください'),
+    en:P.en.join(' / ')+' '+(sev?'Evacuate to high ground immediately':'Stay away from the coast'),
+    zh:P.zh.join(' ')+' '+(sev?'请立即前往高地避难':'请远离海岸')};
+}
+function quakeBuild(m,cfg,nowMs){
+  if(!m||!m.earthquake) return null;
+  const t=p2pTime(m.earthquake.time)||p2pTime(m.time);
+  if(!t||nowMs-t>WX_QUAKE_MIN*60000) return null;
+  const min=cfg.wxMinScale||40;
+  const key=p=>p.isArea?p.addr:p.pref;
+  let pts=(m.points||[]).filter(p=>p&&p.scale>=min&&tgHit(key(p)||'',cfg.wxQuakeAreas));
+  if(!pts.length) return null;
+  pts.sort((x,y)=>y.scale-x.scale);
+  const seen=new Set(); pts=pts.filter(p=>{const k=p.isArea?p.addr:p.pref+p.addr; if(seen.has(k)) return false; seen.add(k); return true;}).slice(0,3);
+  const lab=p=>p.isArea?p.addr:p.addr;
+  const hy=m.earthquake.hypocenter||{}, hn=hy.name||'';
+  const mag=hy.magnitude>0?hy.magnitude.toFixed(1):'', dep=hy.depth;
+  const mx=m.earthquake.maxScale, mxJa=SCALE_JA[mx];
+  let ja='【地震情報】'+hm2(t)+'頃';
+  if(hn) ja+='　震源 '+hn+(mag?' M'+mag:'')+(dep>0?' 深さ'+dep+'km':(dep===0?' ごく浅い':''));
+  if(mxJa) ja+='　最大震度'+mxJa;
+  ja+='　'+pts.map(p=>lab(p)+' 震度'+SCALE_JA[p.scale]).join('　');
+  let en='[Earthquake] '+hm2(t);
+  if(hn) en+=' '+areaEn(hn)+(mag?' M'+mag:'');
+  if(mxJa) en+=' Max '+scaleEn(mx);
+  en+=' / '+pts.map(p=>areaEn(lab(p))+' '+scaleEn(p.scale).replace('Shindo ','')).join(', ');
+  let zh='【地震信息】'+hm2(t)+'左右';
+  if(hn) zh+=' 震源 '+areaZh(hn)+(mag?' M'+mag:'');
+  if(mxJa) zh+=' 最大震度'+mxJa;
+  zh+=' '+pts.map(p=>areaZh(lab(p))+' 震度'+SCALE_JA[p.scale]).join(' ');
+  return {kind:'quake',id:m.id,ts:t,tag:'地震情報',tagK:'じしんじょうほう',ja,en,zh};
+}
+function wxBuild(list,cfg,nowMs){
+  list=(list||[]).filter(x=>x&&typeof x==='object');
+  const byT=(x,y)=>p2pTime(y.time)-p2pTime(x.time);
+  const out=[];
+  const tsu=list.filter(x=>x.code===552).sort(byT)[0];
+  if(tsu){ const T=tsuBuild(tsu,cfg); if(T&&nowMs-T.ts<WX_TSU_MAX_H*3600e3) out.push(T); }
+  for(const q of list.filter(x=>x.code===551).sort(byT)){ const Q=quakeBuild(q,cfg,nowMs); if(Q){ out.push(Q); break; } }
+  return out;
+}
+function wxDemo(kind,nowMs){
+  const p=n=>String(n).padStart(2,'0'), d=new Date(nowMs);
+  const t=d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  if(kind==='tsunami') return wxBuild([{code:552,id:'demo',time:t,cancelled:false,areas:[
+    {grade:'Warning',name:'東京湾内湾',immediate:false},{grade:'Warning',name:'相模湾・三浦半島',immediate:true},{grade:'Watch',name:'千葉県内房',immediate:false}]}],
+    {wxTsunamiAreas:['東京湾内湾','相模湾・三浦半島','千葉県内房']},nowMs);
+  return wxBuild([{code:551,id:'demo',time:t,earthquake:{time:t,hypocenter:{name:'神奈川県西部',depth:20,magnitude:5.8},maxScale:50},
+    points:[{pref:'神奈川県',addr:'神奈川県西部',isArea:true,scale:50},{pref:'神奈川県',addr:'神奈川県東部',isArea:true,scale:45}]}],
+    {wxQuakeAreas:['神奈川県'],wxMinScale:10},nowMs);
+}
+
+const OB={carBadgeL,langList,langAt,noteTexts,hiraDest,carKana,buildInfoL,PRE_KAMAKURA,KANA,carBadge,DEFAULT_CFG,DICT,REWRITE,HEAD,serviceDate,toDate,calType,calMatches,normalizeTT,makeStationInfo,
+  buildBoard,buildInfo,destTriple,hhmm,ymd,
+  parseHours,inHours,gapAlerts,gapTexts,gapView,wxBuild,wxDemo,tsuBuild,quakeBuild,TSU_AREAS,TSU_METRO,QUAKE_AREAS,minKana};
+root.OB=OB;
+if(typeof module!=='undefined') module.exports=OB;
+if(typeof document==='undefined') return;
+
+/* ================= ブラウザ側 ================= */
+const $=s=>document.querySelector(s);
+const LS={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+const saved=LS.get('ofuna_cfg',{});
+if(saved.ver!==CFG_VER){ delete saved.rssList; }   // 旧版のニュース配信元（Yahoo等）を引き継がない
+const cfg=Object.assign({},DEFAULT_CFG,saved);
+// 宇都宮線の運行情報を対象から外した版：以前保存した設定に Utsunomiya が残っていても、設定を保存し直すまでは除く
+if(!saved.noUtsu) cfg.infoKeywords=(cfg.infoKeywords||[]).filter(k=>k!=='Utsunomiya');
+const S={tt:[],ttKey:'',trains:{},stMap:LS.get('ofuna_st',{}),infoText:'',news:[],lastDc:null,err:{},holidays:null,sd:null};
+let stationInfo=makeStationInfo(S.stMap);
+
+async function api(type,params){
+  const u=new URL(cfg.host+type);
+  for(const k in (params||{})) u.searchParams.set(k,params[k]);
+  u.searchParams.set('acl:consumerKey',cfg.token);
+  const r=await fetch(u.toString(),{cache:'no-store'});
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+async function loadHolidays(){
+  try{
+    const r=await fetch('https://holidays-jp.github.io/api/v1/date.json'); const j=await r.json();
+    S.holidays=new Set(Object.keys(j)); LS.set('ofuna_hol',Object.keys(j));
+  }catch(e){ const c=LS.get('ofuna_hol',null); S.holidays=new Set(c||[]); }
+}
+
+async function resolveStations(ids){
+  const need=[...new Set(ids)].filter(id=>id && !S.stMap[id]);
+  let i=0;
+  async function worker(){
+    while(i<need.length){
+      const id=need[i++];
+      try{
+        const a=await api('odpt:Station',{'owl:sameAs':id});
+        if(a&&a[0]){ const t=a[0]['odpt:stationTitle']||{}; S.stMap[id]={ja:t.ja||'',en:t.en||''}; }
+      }catch(e){}
+    }
+  }
+  await Promise.all([worker(),worker(),worker(),worker()]);
+  LS.set('ofuna_st',S.stMap);
+}
+
+async function loadTimetable(force){
+  const now=new Date(); const sd=serviceDate(now); S.sd=sd;
+  if(!S.holidays) await loadHolidays();
+  const type=calType(sd,S.holidays); const key='v4|'+ymd(sd)+'|'+cfg.stations.join(',');   // v4: 着時刻を含む形式
+  if(!force && S.ttKey===key) return;
+  let tt=LS.get('ofuna_tt',null);
+  if(force || !tt || tt.key!==key){
+    let all=[];
+    for(const st of cfg.stations){
+      const arr=await api('odpt:StationTimetable',{'odpt:station':st});
+      all=all.concat(normalizeTT(arr,type,ymd(sd)));
+    }
+    const seen=new Set(); all=all.filter(e=>{const k=e.n+'|'+e.t; if(seen.has(k)) return false; seen.add(k); return true;});
+    tt={key,list:all}; LS.set('ofuna_tt',tt);
+  }
+  S.tt=tt.list; S.ttKey=key;
+  const ids=[]; S.tt.forEach(e=>e.d.forEach(d=>ids.push(d)));
+  await resolveStations(ids);
+  stationInfo=makeStationInfo(S.stMap);
+}
+
+async function loadTrains(){
+  const res=await Promise.allSettled(cfg.trainRailways.map(r=>api('odpt:Train',{'odpt:railway':r})));
+  const trains={}; let ok=0, lastDc=null; const fromIds=[];
+  res.forEach(r=>{
+    if(r.status!=='fulfilled') return; ok++;
+    for(const t of r.value){
+      const n=t['odpt:trainNumber']; if(!n) continue;
+      trains[n]={delay:t['odpt:delay']||0,from:t['odpt:fromStation']||'',to:t['odpt:toStation']||'',dc:t['dc:date'],
+        cars:parseInt(t['odpt:carComposition'],10)||0,
+        dest:asArr(t['odpt:destinationStation'])};   // 実際の運行上の行先（時刻表と食い違う場合はこちらを優先）
+      if(t['odpt:delay']>120 && t['odpt:fromStation']) fromIds.push(t['odpt:fromStation']);
+      if(t['dc:date'] && (!lastDc || t['dc:date']>lastDc)) lastDc=t['dc:date'];
+    }
+  });
+  if(!ok) throw new Error(res[0].reason&&res[0].reason.message||'取得失敗');
+  S.trains=trains; if(lastDc) S.lastDc=lastDc;
+  for(const k in trains) (trains[k].dest||[]).forEach(d=>fromIds.push(d));
+  if(fromIds.length){ await resolveStations(fromIds); stationInfo=makeStationInfo(S.stMap); }
+}
+
+async function loadInfo(){
+  let a=await api('odpt:TrainInformation',{'odpt:operator':'odpt.Operator:JR-East'});
+  // 事業者指定で1件も返らないときは、路線ごとの問い合わせで補う
+  if(!Array.isArray(a) || !a.length){
+    const rs=await Promise.allSettled(cfg.trainRailways.map(r=>api('odpt:TrainInformation',{'odpt:railway':r})));
+    a=[].concat(...rs.filter(r=>r.status==='fulfilled'&&Array.isArray(r.value)).map(r=>r.value));
+  }
+  S.infoRaw=a.length;
+  S.infoText=buildInfo(a,cfg.infoKeywords);
+  S.infoEn=buildInfoL(a,cfg.infoKeywords,'en'); S.infoZh=buildInfoL(a,cfg.infoKeywords,'zh');
+  S.infoLangRaw={en:a.filter(x=>infoLangOf(x['odpt:trainInformationText'],'en')).length,zh:a.filter(x=>infoLangOf(x['odpt:trainInformationText'],'zh')).length};
+}
+
+/* ---- ニュース（RSS） ---- */
+function parseRSS(xml,label){
+  const d=new DOMParser().parseFromString(xml,'text/xml');
+  if(d.querySelector('parsererror')) throw new Error('parse');
+  const g=(i,s)=>{const e=i.querySelector(s);return e?e.textContent.trim():''};
+  return [...d.querySelectorAll('item')].map(i=>{
+    const dt=new Date(g(i,'pubDate')||g(i,'date')); // dc:date は localName で拾えない環境があるため両方試す
+    return {title:g(i,'title'),ts:isNaN(dt)?0:dt.getTime(),src:label};
+  }).filter(x=>x.title);
+}
+// 古いキャッシュを返しやすい中継を避け、更新ごとに別URLにする
+async function fetchFeed(label,u){
+  const bust=u+(u.indexOf('?')>=0?'&':'?')+'_='+Date.now();
+  const tries=[
+    async()=>parseRSS(await (await fetch(u,{cache:'no-store'})).text(),label),
+    async()=>parseRSS(await (await fetch('https://corsproxy.io/?url='+encodeURIComponent(bust),{cache:'no-store'})).text(),label),
+    async()=>{const j=await (await fetch('https://api.allorigins.win/get?disableCache=true&url='+encodeURIComponent(bust),{cache:'no-store'})).json();
+              return parseRSS(j.contents,label)},
+    async()=>{const j=await (await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(u))).json();
+              return (j.items||[]).map(i=>({title:i.title,ts:new Date(String(i.pubDate).replace(' ','T')+'Z').getTime()||0,src:label}))}
+  ];
+  for(const f of tries){ try{ const r=await f(); if(r&&r.length) return r; }catch(e){} }
+  return [];
+}
+async function loadNews(){
+  const feeds=cfg.rssList.map(l=>{const p=l.indexOf('|'); return p>0?[l.slice(0,p).trim(),l.slice(p+1).trim()]:['',l.trim()];});
+  const res=await Promise.all(feeds.map(f=>fetchFeed(f[0],f[1])));
+  let all=[].concat(...res);
+  const seen=new Set(); all=all.filter(x=>{const k=x.title.replace(/\s*-\s*[^-]+$/,''); if(seen.has(k)) return false; seen.add(k); return true;});
+  all.sort((a,b)=>b.ts-a.ts);
+  const top=all.slice(0,5);
+  if(top.length){ S.news=top; LS.set('ofuna_news',top); return; }
+  const c=LS.get('ofuna_news',[]); if(c.length) S.news=c; else throw new Error('RSS取得失敗');
+}
+function newsStamp(ts){
+  if(!ts) return '';
+  const d=new Date(ts), n=new Date();
+  const t=pad2(d.getHours())+':'+pad2(d.getMinutes());
+  return (ymd(d)===ymd(n))?t:((d.getMonth()+1)+'/'+d.getDate()+' '+t);
+}
+
+/* ---- 表示 ---- */
+function fit(sp,box){
+  sp.style.transform=''; const w=sp.scrollWidth, cw=box.clientWidth;
+  sp.style.transform=(w>cw && cw>0)?'scaleX('+(cw/w)+')':'';
+}
+function setCell(cell,o){
+  const sp=cell.firstElementChild; const k=(o.h||'')+'|'+(o.c||'')+'|'+(o.bg||'')+'|'+(o.cls||'');
+  if(cell._k===k) return; cell._k=k;
+  sp.innerHTML=o.h||''; sp.style.color=o.c||''; sp.style.background=o.bg||''; sp.classList.toggle('blink',!!o.cls); fit(sp,cell);
+}
+function marquee(wrap,text){
+  const sp=wrap.firstElementChild; if(wrap._t===text) return; wrap._t=text;
+  sp.className='mqin'; sp.textContent=text; sp.style.animation='none';
+  requestAnimationFrame(()=>{
+    const tw=sp.scrollWidth, cw=wrap.clientWidth;
+    if(tw>cw){ sp.className='mqin scroll'; sp.style.removeProperty('animation'); sp.style.setProperty('--d',((tw+cw)/(cw*0.12+40)).toFixed(1)+'s'); }
+  });
+}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const rowEls=[...document.querySelectorAll('.row')].map(r=>[...r.children]);
+
+function drawRow(cells,it,now,s2){
+  const [cNo,cTy,cLn,cTm,cDs,cNt,cPl,cCr]=cells;
+  if(!it){ [cNo,cTy,cLn,cTm,cDs,cNt,cPl,cCr].forEach(c=>setCell(c,{})); return; }
+  setCell(cNo,{h:esc(it.no),c:'#aaa'});
+  const ts=now.getTime()/1000;
+  const fl={ka:cfg.trKa,en:cfg.trEn,zh:cfg.trZh};
+  const LG=langAt(ts,langList(fl)), L=LG.l;          // 日本語4秒→ひらがな4秒→英語2秒→中国語2秒（外した言語は飛ばす）
+  const li={ja:0,ka:0,en:1,zh:2}[L];
+  // ② 種別
+  let tyTxt, tyCol='var(--led-white)';
+  if(it.kind==='ltd'){ tyTxt={ja:'特急',ka:'とっきゅう',en:TYPE_NAMES.ltd[1],zh:TYPE_NAMES.ltd[2]}[L]; tyCol='var(--led-red)'; }
+  else if(it.kind==='utsu'){
+    // 宇都宮線内快速：日本語・ひらがなの持ち時間の後半2秒を[宇都宮線内快速]、英語は[LOCAL]、中国語は[普通]
+    if(L==='en') tyTxt='LOCAL'; else if(L==='zh') tyTxt='普通';
+    else{ const second=LG.wt>=2; tyTxt=L==='ja'?(second?'宇都宮線内快速':'普通'):(second?'うつのみやせんないかいそく':'ふつう'); if(second) tyCol='var(--led-amber)'; }
+  } else tyTxt={ja:'普通',ka:'ふつう',en:TYPE_NAMES.local[1],zh:TYPE_NAMES.local[2]}[L];
+  setCell(cTy,{h:esc(tyTxt),c:tyCol});
+  // ③ 路線名
+  const lnN=LINE_NAMES[it.line]||[it.line,it.line,it.line];
+  setCell(cLn,{h:esc(L==='ka'?(LINE_KA[it.line]||lnN[0]):lnN[li]),bg:LINE_STYLE[it.line]});
+  if(it.delayed && s2%2===1) setCell(cTm,{h:hhmm(it.est)+'<small>見込</small>',c:'var(--led-amber)'});
+  else setCell(cTm,{h:hhmm(it.sched),c:'var(--led-white)'});
+  // ⑧ 番線（路線Aの7番線は赤点滅）
+  if(it.plat) setCell(cPl,{h:esc(it.plat)+'番線',c:(it.side==='A'&&it.plat==='7')?'var(--led-red)':'var(--led-white)',cls:(it.side==='A'&&it.plat==='7')?'blink':''});
+  else setCell(cPl,{});
+  // ⑨ 両数（11両の保留中は cars=0 のため表示なし）
+  const cb=carBadgeL(it.no,it.cars,ts,fl);
+  setCell(cCr,cb?{h:esc(cb.text),bg:cb.bg,c:cb.bg?'#fff':'var(--led-white)'}:{});
+  // ⑤ 行先
+  const dTxt={ja:it.dest[0],ka:hiraDest(it.dest[0]),en:it.dest[1],zh:it.dest[2]}[L];
+  setCell(cDs,{h:esc(dTxt),c:L==='ja'?'var(--led-white)':(L==='ka'?'var(--led-cyan)':'var(--led-green)')});
+  // ⑥ 遅れ・現在地・大船始発：項目ごとに言語循環を1周ずつ
+  const notes=noteTexts(it);
+  if(notes.length){ const n=notes[LG.cyc%notes.length]; setCell(cNt,{h:esc(n[L]),c:n.c}); }
+  else setCell(cNt,{});
+}
+
+/* ---- ひらがな変換（運行情報・ニュース）：kuromoji.js を読み込み、読めた場合だけ置き換える ---- */
+// 辞書（約17MB）は初回のみ通信し、以後はブラウザにキャッシュされる。失敗・準備中は元の表記のまま表示する。
+const KURO={tk:null,state:'準備中',cache:new Map()};
+function loadKuromoji(){
+  const fail=()=>{KURO.state='失敗（元の表記で表示）';};
+  try{
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';
+    s.onload=()=>{ try{
+      kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build((err,tk)=>{
+        if(err||!tk){ fail(); return; } KURO.tk=tk; KURO.state='OK'; KURO.cache.clear(); });
+    }catch(e){ fail(); } };
+    s.onerror=fail; document.head.appendChild(s);
+  }catch(e){ fail(); }
+}
+const kata2hira=s=>s.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const KURO_USER={'内房':'うちぼう','外房':'そとぼう'};   // 辞書の追加（読みを固定する語）
+function toHira(text){
+  if(!text || !KURO.tk) return text;
+  if(KURO.cache.has(text)) return KURO.cache.get(text);
+  let out=text;
+  try{
+    out=text.split(/(内房|外房)/).map(seg=>{
+      if(KURO_USER[seg]) return KURO_USER[seg];
+      return KURO.tk.tokenize(seg).map(t=>{
+        const sf=t.surface_form;
+        // 漢字を含む語だけ読みに置き換える（カタカナ語・数字・記号・ひらがなはそのまま）
+        if(/[一-鿿々〆]/.test(sf) && t.reading && t.reading!=='*') return kata2hira(t.reading);
+        return sf;
+      }).join('');
+    }).join('');
+  }catch(e){ out=text; }
+  if(KURO.cache.size>200) KURO.cache.clear();
+  KURO.cache.set(text,out); return out;
+}
+
+/* ---- 電車の間隔注意（2段目・4段目に重ねて表示） ---- */
+const GAP_I=16;   // 2段目の列車情報を見せておく秒数（その後に注意文）
+const rowWarn=[...document.querySelectorAll('.warn')];
+const demoOn=()=>S.demo&&Date.now()<S.demo.until;
+function drawGap(blk,el,now){
+  let a=false,b=false;
+  if(demoOn()&&S.demo.gap){ a=/a/.test(S.demo.gap); b=/b/.test(S.demo.gap); }
+  else if(inHours(now,parseHours(cfg.gapHours))){ const g=gapAlerts(blk,now,cfg); a=g.a; b=g.b; }
+  const v=gapView(!!blk[1],a,b,now.getTime()/1000,GAP_I);
+  if(!v||v.kind==='info'){ el.classList.remove('on'); return; }
+  el.classList.add('on');
+  setCell(el,{h:esc(gapTexts(v.kind,cfg.gapMin)[v.li])});
+}
+
+/* ---- 気象警報・地震情報（ニュース欄を置き換える） ---- */
+function ensureKuro(){ if(S.kuroStarted) return; S.kuroStarted=true; loadKuromoji(); }
+async function jget(u){
+  const tries=[()=>fetch(u,{cache:'no-store'}),()=>fetch('https://corsproxy.io/?url='+encodeURIComponent(u),{cache:'no-store'})];
+  let last; for(const f of tries){ try{ const r=await f(); if(r.ok) return await r.json(); last=new Error('HTTP '+r.status); }catch(e){ last=e; } }
+  throw last||new Error('取得失敗');
+}
+async function loadWx(){
+  const j=await jget('https://api.p2pquake.net/v2/history?codes=551&codes=552&limit=40');
+  if(!Array.isArray(j)) throw new Error('形式不明');
+  S.wxRaw=j.length; S.wxAlerts=wxBuild(j,cfg,Date.now());
+}
+// 1つの文を最後まで流し、流れきるまでの時間（ms）を返す。収まる文は hold ms だけ静止表示
+function playOnce(wrap,txt,slow,hold){
+  const sp=wrap.firstElementChild;
+  try{ sp.getAnimations().forEach(a=>a.cancel()); }catch(e){}
+  wrap._t='seq'; sp.className='mqin'; sp.style.animation='none'; sp.textContent=txt;
+  const tw=sp.scrollWidth, cw=wrap.clientWidth;
+  sp.style.removeProperty('animation');
+  if(tw<=cw) return hold||5000;
+  const speed=(cw*0.12+40)*(slow||1), dur=(tw+cw)/speed*1000;
+  if(sp.animate) sp.animate([{transform:'translateX('+cw+'px)'},{transform:'translateX('+(-tw)+'px)'}],{duration:dur,fill:'both',easing:'linear'});
+  return dur+400;
+}
+// 複数言語を順に流す（1言語だけの場合は従来の繰り返しスクロール）
+const SEQ={};
+function seqStrip(name,wrap,items,t){
+  const st=SEQ[name]||(SEQ[name]={key:'',i:-1,end:0,multi:false});
+  items=items.filter(Boolean);
+  if(items.length<=1){
+    if(st.multi){ st.multi=false; try{ wrap.firstElementChild.getAnimations().forEach(a=>a.cancel()); }catch(e){} wrap._t=null; }
+    marquee(wrap,items[0]||''); return;
+  }
+  const key=items.join('\u0001');
+  if(!st.multi||st.key!==key){ st.multi=true; st.key=key; st.i=-1; st.end=0; }
+  if(t>=st.end){ st.i=(st.i+1)%items.length; st.end=t+playOnce(wrap,items[st.i],st.i===0?0.8:1,st.i===0?7000:5000); }
+}
+function drawAlert(now){
+  const nw=$('#news'), wrap=nw.querySelector('.mqwrap'), sp=wrap.firstElementChild;
+  const cancel=()=>{ try{ sp.getAnimations().forEach(a=>a.cancel()); }catch(e){} };
+  const list=demoOn()&&S.demo.alerts?S.demo.alerts:(S.wxAlerts||[]);
+  if(!list.length){
+    if(nw.classList.contains('alert')){ nw.classList.remove('alert'); nw.querySelector('.tag').textContent=nw._tag0; cancel(); wrap._t=null; S.al=null; SEQ.news=null; }
+    return false;
+  }
+  ensureKuro();
+  if(!nw.classList.contains('alert')){ nw._tag0=nw.querySelector('.tag').textContent; nw.classList.add('alert'); S.al=null; }
+  const t=now.getTime();
+  let st=S.al; if(st && !list.some(a=>a.id===st.id)) st=null;
+  if(!st) st={id:list[0].id,ph:-1,end:0};
+  if(t>=st.end){
+    // 日本語→ひらがな→英語→中国語（選択した言語のみ）の順に、各言語を最後まで流して次へ
+    const seq=['ja'].concat(cfg.wxKa?['ka']:[],cfg.wxEn?['en']:[],cfg.wxZh?['zh']:[]);
+    st.ph++;
+    if(st.ph>=seq.length){ st.ph=0; const i=list.findIndex(a=>a.id===st.id); st.id=list[(i+1)%list.length].id; }
+    const al=list.find(a=>a.id===st.id);
+    nw.querySelector('.tag').textContent=al.tag;
+    const k=seq[st.ph], txt={ja:al.ja,ka:toHira(al.ja),en:al.en,zh:al.zh}[k];
+    st.end=t+playOnce(wrap,txt,k==='ja'?0.8:1,k==='ja'?7000:5000);
+  }
+  S.al=st; return true;
+}
+function marqueeNews(now,text){
+  if(drawAlert(now)) return;
+  const ka=cfg.newsKa?toHira(text):'';
+  seqStrip('news',document.querySelector('#news .mqwrap'),[text].concat(ka&&ka!==text?[ka]:[]),now.getTime());
+}
+function startDemo(o){
+  S.demo=Object.assign({until:Date.now()+90e3},o);
+  if(o.wx) S.demo.alerts=wxDemo(o.wx,Date.now());
+  $('#set').classList.remove('on');
+}
+function stopDemo(){ S.demo=null; }
+
+function render(){
+  const now=new Date(); const s2=Math.floor(now.getTime()/2000);
+  if(!S.sd) S.sd=serviceDate(now);
+  const b=buildBoard({tt:S.tt,trains:S.trains,now,cfg,stationInfo,sd:serviceDate(now)});
+  [b.A[0],b.A[1],b.B[0],b.B[1]].forEach((it,i)=>drawRow(rowEls[i],it,now,s2));
+  drawGap([b.A[0],b.A[1]],rowWarn[0],now); drawGap([b.B[0],b.B[1]],rowWarn[1],now);
+  const info=$('#info'); info.classList.toggle('off',!S.infoText);
+  { const ja=S.infoText||'', ka=cfg.infoKa?toHira(ja):'';
+    seqStrip('info',info.querySelector('.mqwrap'),[ja].concat(ka&&ka!==ja?[ka]:[],cfg.infoEn?[S.infoEn]:[],cfg.infoZh?[S.infoZh]:[]),now.getTime()); }
+  marqueeNews(now,S.news.length?S.news.map(n=>(n.ts?'['+newsStamp(n.ts)+'配信] ':'')+n.title+(n.src?'（'+n.src+'）':'')).join('　　◆　　'):'ニュースを取得中…');
+  $('#fl').textContent='現在 '+pad2(now.getHours())+':'+pad2(now.getMinutes())+':'+pad2(now.getSeconds())
+    +(S.lastDc?'　列車データ時刻 '+(()=>{const d=new Date(S.lastDc);return isNaN(d)?S.lastDc:pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds())})():'')
+    +'　出典:ODPT'+(S.kuroStarted?'　ひらがな変換:'+KURO.state:'');
+  const errs=Object.keys(S.err).filter(k=>S.err[k]).map(k=>k+':'+S.err[k]);
+  const fr=$('#fr'); fr.textContent=errs.length?'⚠ '+errs.join(' / '):''; fr.className=errs.length?'err':'';
+  if(demoOn()) $('#fl').textContent+='　★デモ表示中';
+}
+
+/* ---- ポーリング ---- */
+async function guard(name,fn){ try{ await fn(); S.err[name]=''; }catch(e){ S.err[name]=String(e.message||e).slice(0,40); } }
+function startPolling(){
+  guard('時刻表',()=>loadTimetable(false)); guard('列車位置',loadTrains); guard('運行情報',loadInfo); guard('ニュース',loadNews); guard('気象情報',loadWx);
+  setInterval(()=>guard('気象情報',loadWx),60e3);
+  setInterval(()=>guard('列車位置',loadTrains),30e3);
+  setInterval(()=>guard('運行情報',loadInfo),60e3);
+  setInterval(()=>guard('時刻表',()=>loadTimetable(false)),5*60e3);
+  setInterval(()=>guard('ニュース',loadNews),10*60e3);
+}
+
+/* ---- 設定画面 ---- */
+function fillSettingsWx(){
+  $('#s_gh').value=(cfg.gapHours||[]).join('\n'); $('#s_gm').value=cfg.gapMin;
+  $('#s_wt').value=(cfg.wxTsunamiAreas||[]).join('、'); $('#s_wq').value=(cfg.wxQuakeAreas||[]).join('、'); $('#s_ws').value=String(cfg.wxMinScale||40);
+  renderChips('#c_wt','#s_wt',TSU_AREAS); renderChips('#c_wq','#s_wq',QUAKE_AREAS);
+}
+function fillSettings(){
+  $('#s_token').value=cfg.token; $('#s_host').value=cfg.host;
+  $('#s_stations').value=cfg.stations.join('\n'); $('#s_rail').value=cfg.trainRailways.join('\n');
+  $('#s_kw').value=cfg.infoKeywords.join(','); $('#s_ex').value=cfg.exclude.join(',');
+  $('#s_rss').value=cfg.rssList.join('\n'); $('#s_top').value=cfg.topPad;
+  $('#s_dw').value=cfg.minDwell; $('#s_ao').value=(cfg.arrOverride||[]).join('\n');
+  fillSettingsWx();
+  [['c_tka','trKa'],['c_ten','trEn'],['c_tzh','trZh'],['c_ika','infoKa'],['c_ien','infoEn'],['c_izh','infoZh'],['c_nka','newsKa'],['c_wka','wxKa'],['c_wen','wxEn'],['c_wzh','wxZh']].forEach(([id,k])=>{ $('#'+id).checked=!!cfg[k]; });
+  $('#s_pa').value=cfg.platDefaultA; $('#s_pb').value=cfg.platDefaultB; $('#s_po').value=(cfg.platOverride||[]).join('\n');
+}
+const csvl=v=>v.split(/[\n,、，]/).map(s=>s.trim()).filter(Boolean);
+function renderChips(boxSel,taSel,items){
+  const box=$(boxSel), ta=$(taSel); box.innerHTML='';
+  const paint=()=>{ const c=new Set(csvl(ta.value)); [...box.children].forEach(s=>s.classList.toggle('on',c.has(s.textContent))); };
+  items.forEach(n=>{ const s=document.createElement('span'); s.className='chip'; s.textContent=n;
+    s.onclick=()=>{ const c=csvl(ta.value); const i=c.indexOf(n); if(i>=0) c.splice(i,1); else c.push(n); ta.value=c.join('、'); paint(); };
+    box.appendChild(s); });
+  ta.oninput=paint; paint();
+}
+const lines=v=>v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+const csv=v=>v.split(/[,、]/).map(s=>s.trim()).filter(Boolean);
+function saveSettings(){
+  const c={token:$('#s_token').value.trim(),host:$('#s_host').value.trim()||DEFAULT_CFG.host,
+    stations:lines($('#s_stations').value),trainRailways:lines($('#s_rail').value),
+    infoKeywords:csv($('#s_kw').value),exclude:csv($('#s_ex').value),rssList:lines($('#s_rss').value),
+    topPad:Math.max(0,Math.min(25,parseFloat($('#s_top').value)||0)),
+    platDefaultA:$('#s_pa').value.trim(),platDefaultB:$('#s_pb').value.trim(),platOverride:lines($('#s_po').value),
+    minDwell:Math.max(0,Math.min(10,parseInt($('#s_dw').value,10)||0)),arrOverride:lines($('#s_ao').value),
+    trKa:$('#c_tka').checked,trEn:$('#c_ten').checked,trZh:$('#c_tzh').checked,infoKa:$('#c_ika').checked,infoEn:$('#c_ien').checked,infoZh:$('#c_izh').checked,
+    newsKa:$('#c_nka').checked,wxKa:$('#c_wka').checked,wxEn:$('#c_wen').checked,wxZh:$('#c_wzh').checked,
+    gapHours:lines($('#s_gh').value),gapMin:Math.max(5,Math.min(180,parseInt($('#s_gm').value,10)||25)),
+    wxTsunamiAreas:csvl($('#s_wt').value),wxQuakeAreas:csvl($('#s_wq').value),wxMinScale:parseInt($('#s_ws').value,10)||40,ver:CFG_VER,noUtsu:1};
+  if(!LS.set('ofuna_cfg',c)){ alert('この端末では設定を保存できませんでした（ブラウザの保存が無効・シークレットモード等）。'); return; }
+  LS.del('ofuna_tt'); location.reload();
+}
+async function diagnose(){
+  const out=[]; const log=m=>{out.push(m); $('#diag').textContent=out.join('\n');};
+  const t=async(label,fn)=>{ try{ log('… '+label); const r=await fn(); log('  OK '+r);}catch(e){ log('  NG '+(e.message||e)); } };
+  log('日付: '+ymd(new Date())+'　運行日区分: '+calType(serviceDate(new Date()),S.holidays));
+  for(const s of cfg.stations) await t('時刻表 '+s,async()=>{const a=await api('odpt:StationTimetable',{'odpt:station':s});
+    return a.length+'件 / calendar: '+[...new Set(a.map(x=>String(x['odpt:calendar']).split(':').pop()))].join(',');});
+  await t('時刻表（本日分に絞込）',async()=>{await loadTimetable(true);const d={};S.tt.forEach(e=>{const k=(e.rw||'?')+'/'+(e.ty||'?').split(':').pop();d[k]=(d[k]||0)+1});return S.tt.length+'本 '+JSON.stringify(d);});
+  for(const r of cfg.trainRailways) await t('列車位置 '+r,async()=>{const a=await api('odpt:Train',{'odpt:railway':r});
+    const ex=a[0]?(a[0]['odpt:trainNumber']+' delay='+a[0]['odpt:delay']+' 両数='+(a[0]['odpt:carComposition']==null?'なし':a[0]['odpt:carComposition'])):'-';
+    const withCars=a.filter(x=>x['odpt:carComposition']!=null).length;
+    return a.length+'本（両数あり'+withCars+'本） 例:'+ex;});
+  await t('運行情報',async()=>{const a=await api('odpt:TrainInformation',{'odpt:operator':'odpt.Operator:JR-East'});
+    // 取りこぼし調査用：横須賀・湘南新宿・総武快速などに触れる生データを最大3件そのまま表示
+    const hit=a.filter(x=>/Yokosuka|ShonanShinjuku|SobuRapid|横須賀|湘南新宿|総武快速/.test(JSON.stringify(x))).slice(0,3);
+    log('  生データ該当 '+hit.length+'件'+(hit.length?'：\n'+hit.map(x=>'   '+JSON.stringify(x)).join('\n'):''));
+    log('  本文の言語別件数: 英語'+a.filter(x=>infoLangOf(x['odpt:trainInformationText'],'en')).length+'件 / 中国語'+a.filter(x=>infoLangOf(x['odpt:trainInformationText'],'zh')).length+'件');
+    return a.length+'件 / 路線ID一覧: '+[...new Set(a.map(x=>infoRailId(x).split('.').pop()||'(空)'))].slice(0,15).join(',')
+      +'\n   表示文: '+(buildInfo(a,cfg.infoKeywords)||'なし');});
+  await t('気象情報(P2P地震情報)',async()=>{await loadWx();return S.wxRaw+'件受信 / 現在の表示対象: '+((S.wxAlerts||[]).map(a=>a.kind+'『'+a.ja.slice(0,30)+'…』').join(', ')||'なし');});
+  await t('ニュースRSS',async()=>{await loadNews();return S.news.length+'件 / 最新: '+newsStamp(S.news[0].ts)+' '+S.news[0].title;});
+  const now=new Date(); const b=buildBoard({tt:S.tt,trains:S.trains,now,cfg,stationInfo,sd:serviceDate(now)});
+  { const withArr=S.tt.filter(e=>e.a).length, dwell=S.tt.filter(e=>e.a&&e.a!==e.t).map(e=>e.n+' 着'+e.a+'→発'+e.t);
+    log('\n時刻表の着時刻あり: '+withArr+'/'+S.tt.length+'本　着≠発（長時間停車）: '+(dwell.slice(0,8).join(', ')||'なし')); }
+  log('\n向き判定（列番の偶奇）と時刻表の行先が食い違う列車: '+(b.mis.slice(0,10).join(', ')||'なし'));
+  log('\n表示対象 A(上り)='+b.A.length+'本 B(下り)='+b.B.length+'本');
+  [...b.A.slice(0,3),...b.B.slice(0,3)].forEach(i=>log(' '+i.side+' '+hhmm(i.sched)+' '+i.no+' '+i.line+' → '+i.dest[0]+' 番線:'+(i.plat||'データなし')+(i.delayed?'（遅れ'+i.delayMin+'分）':'')));
+}
+async function findStations(){
+  const out=[]; const log=m=>{out.push(m); $('#diag').textContent=out.join('\n');};
+  try{ const a=await api('odpt:Station',{'dc:title':'大船','odpt:operator':'odpt.Operator:JR-East'});
+    log('「大船」のID（JR東日本）:'); a.forEach(x=>log(' '+x['owl:sameAs']+'  ['+String(x['odpt:railway']).split(':').pop()+']'));
+    if(!a.length) log(' 見つかりません'); }catch(e){ log('NG '+(e.message||e)); }
+}
+
+function init(){
+  // 見出しは固定表示（スクロールなし）。はみ出す場合は横幅を自動で縮める
+  [['#hdA','A'],['#hdB','B']].forEach(([sel,k])=>['.l1','.l2'].forEach((c,i)=>{
+    const box=$(sel+' '+c), sp=box.firstElementChild; sp.textContent=HEAD[k][i];
+    const f=()=>fit(sp,box); f(); window.addEventListener('resize',f); setTimeout(f,300);
+  }));
+  fillSettings();
+  if(cfg.infoKa||cfg.newsKa) ensureKuro();
+  $('#app').style.setProperty('--top',cfg.topPad+'vh');
+  $('#gear').onclick=()=>$('#set').classList.add('on');
+  $('#b_close').onclick=()=>$('#set').classList.remove('on');
+  $('#b_wtm').onclick=()=>{ $('#s_wt').value=TSU_METRO.join('、'); $('#s_wt').oninput(); };
+  $('#b_dga').onclick=()=>startDemo({gap:'a'}); $('#b_dgb').onclick=()=>startDemo({gap:'b'}); $('#b_dgab').onclick=()=>startDemo({gap:'ab'});
+  $('#b_dwt').onclick=()=>startDemo({wx:'tsunami'}); $('#b_dwq').onclick=()=>startDemo({wx:'quake'});
+  $('#b_dgw').onclick=()=>startDemo({gap:'ab',wx:'tsunami'});
+  $('#b_tokprompt').onclick=()=>{const v=prompt('アクセストークンを貼り付けてください',''); if(v!==null&&v.trim()){ $('#s_token').value=v.trim(); } };
+  $('#b_save').onclick=saveSettings; $('#b_diag').onclick=diagnose; $('#b_find').onclick=findStations;
+  $('#b_clear').onclick=()=>{LS.del('ofuna_tt');LS.del('ofuna_st');LS.del('ofuna_news');$('#diag').textContent='消去しました。再読み込みしてください。'};
+  $('#b_full').onclick=()=>{const e=document.documentElement;(e.requestFullscreen||e.webkitRequestFullscreen||(()=>{})).call(e);
+    try{screen.orientation.lock('landscape')}catch(_){}};
+  try{ if(navigator.wakeLock) navigator.wakeLock.request('screen').catch(()=>{});
+       document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&navigator.wakeLock) navigator.wakeLock.request('screen').catch(()=>{}); }); }catch(_){}
+  setInterval(render,500); render();
+  if(!cfg.token){ $('#set').classList.add('on'); $('#diag').textContent='まずアクセストークンを入力して保存してください。'; }
+  else startPolling();
+}
+init();
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+</body>
+</html>
