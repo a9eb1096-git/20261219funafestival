@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0f">
+<title>アプリ一覧</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0b0f;color:#fff;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif}
+body{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.grid{height:100%;display:grid;gap:10px;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
+@media (orientation:portrait){.grid{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(5,1fr)}}
+a{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:.3em;
+  text-decoration:none;color:#fff;border-radius:16px;padding:8px;border:2px solid rgba(255,255,255,.18);
+  background:var(--c);font-weight:700;font-size:clamp(18px,4.2vmin,44px);line-height:1.25;min-height:0;
+  box-shadow:inset 0 -6px 0 rgba(0,0,0,.25)}
+a small{font-weight:500;font-size:.5em;opacity:.8}
+a:active{filter:brightness(1.35);transform:scale(.98)}
+</style>
+</head>
+<body>
+<nav class="grid">
+  <a style="--c:#1f6f43" href="https://a9eb1096-git.github.io/20261219funafestival/ofuna_board.html">大船駅発車標</a>
+  <a style="--c:#1d4f91" href="https://a9eb1096-git.github.io/20261219funafestival/ofuna_boarding.html">乗車位置案内</a>
+  <a style="--c:#6b3fa0" href="https://a9eb1096-git.github.io/20261219funafestival/led-board.html">全駅用</a>
+  <a style="--c:#a02f2f" href="https://a9eb1096-git.github.io/20261219funafestival/signage.html">異常時サイネージ</a>
+  <a style="--c:#8a5a12" href="https://a9eb1096-git.github.io/20261219funafestival/253_makumawashi.html">253系幕回し</a>
+  <a style="--c:#0f6d73" href="https://a9eb1096-git.github.io/20261219funafestival/hassha_bell.html">発車ベル</a>
+  <a style="--c:#4a4f57" href="https://a9eb1096-git.github.io/20261219funafestival/houkou.html">方向幕LED</a>
+  <a style="--c:#7a3b62" href="https://a9eb1096-git.github.io/20261219funafestival/negishi_departure_board.html">根岸駅案内</a>
+  <a style="--c:#1b5e8c" href="https://a9eb1096-git.github.io/ANA-HND/">ANA</a>
+</nav>
+</body>
+</html>
