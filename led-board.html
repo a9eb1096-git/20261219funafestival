@@ -1,0 +1,1443 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>リアルタイム発車標</title>
+<style>
+:root{
+  --bg:#050505; --line:#1e1e1e; --white:#f4f4f4; --orange:#ff9a1f; --green:#3be070;
+  --red:#ff3b30; --yellow:#ffd60a; --cyan:#3cc8ff; --dim:#6a6a6a; --dirbg:#0f3a1d;
+  --fs:min(1.9vw,3.1vh);
+}
+@media (orientation:portrait){ :root{ --fs:min(5.4vw,2.9vh); } }
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--white);
+  font-family:"BIZ UDGothic","Hiragino Kaku Gothic ProN","Noto Sans JP","Meiryo",sans-serif}
+body{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:12px 16px}
+@media (orientation:portrait){ body{padding:8px} }
+.board{width:min(1400px,100%);font-size:var(--fs);background:var(--bg);border:4px solid #1a1a1a;border-radius:8px;
+  box-shadow:0 0 0 2px #333 inset,0 10px 40px rgba(0,0,0,.7);position:relative;overflow:hidden}
+.board::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:radial-gradient(rgba(0,0,0,0) 52%,rgba(0,0,0,.6) 54%);background-size:4px 4px;opacity:.5}
+.head{display:flex;align-items:center;justify-content:space-between;gap:.5em;height:calc(1.95em*var(--vs,1));padding:0 .6em;border-bottom:2px solid var(--line);font-size:1.15em;overflow:hidden}
+@media (orientation:portrait){ .head{height:calc(3.2em*var(--vs,1))} }
+.head .title{font-weight:700;min-width:0;overflow:hidden;line-height:1.25}
+.title span{white-space:nowrap}
+.title .ln{margin-right:1em}
+@media (orientation:portrait){ .title .ln,.title .st{display:block;margin:0} }
+.clock{color:var(--green);font-variant-numeric:tabular-nums;flex:0 0 auto;font-size:.9em}
+.dirlabel{background:var(--dirbg);height:calc(1.8em*var(--vs,1));display:flex;align-items:center;padding:0 .6em;font-size:.85em;font-weight:700;white-space:nowrap;overflow:hidden;line-height:1.4}
+.rows{position:relative}
+.dir.na .rows::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to bottom right,transparent calc(50% - .1em),rgba(255,255,255,.6) calc(50% - .1em),rgba(255,255,255,.6) calc(50% + .1em),transparent calc(50% + .1em))}
+.row{display:grid;grid-template-columns:19fr 14fr 31fr 36fr;column-gap:.25em;align-items:center;
+  height:calc(2.3em*var(--vs,1));padding:0 .6em;border-top:1px solid #141414;white-space:nowrap}
+@media (orientation:portrait){ .row{grid-template-columns:22fr 17fr 29fr 32fr;padding:0 .3em;column-gap:.15em} }
+.row>div{overflow:hidden;min-width:0}
+.type{font-weight:700}
+.two{display:inline-block;line-height:1.1;vertical-align:middle;text-align:left}
+.two span{display:block;font-size:.7em;white-space:nowrap}
+.time .two .l0{font-size:.9em} .time .two .l1{font-size:.62em}
+.type .two{text-align:center}
+.ticker[hidden]{display:none}
+#memoTicker .txt{color:var(--green)}
+.badge{display:inline-block;padding:.05em .25em;border-radius:.15em;color:#fff;line-height:1.25}
+.time{font-variant-numeric:tabular-nums}
+.dest{color:var(--orange);font-weight:700}
+.loc{color:var(--yellow);font-size:.85em}
+.loc.late{color:var(--red);font-weight:700}
+.row.warn{display:flex;justify-content:center;color:var(--red);font-weight:700}
+.row.empty{color:var(--dim)}
+.row.msg{display:flex;justify-content:center;color:var(--dim)}
+.ticker{display:flex;align-items:stretch;border-top:2px solid var(--line);height:calc(2.9em*var(--vs,1));font-size:.9em}
+.ticker .lab{flex:0 0 auto;width:4.9em;padding:0 .3em;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;text-align:center;
+  font-weight:700;font-size:.72em;line-height:1.2;border-right:2px solid var(--line)}
+@media (orientation:portrait){ .ticker .lab{width:2.9em} .ticker .lab span{display:block;width:100%} }
+.ticker .win{flex:1;position:relative;overflow:hidden}
+.ticker .txt{position:absolute;top:50%;left:0;white-space:nowrap;transform:translate(100vw,-50%);will-change:transform;line-height:1.25}
+@media (orientation:portrait){ #wxTicker{height:calc(4.1em*var(--vs,1))} }
+.ticker .txt.lines{top:0;bottom:0;left:.5em;right:.5em;transform:none;display:flex;flex-direction:column;justify-content:center;white-space:nowrap}
+.ticker .txt.lines .ln{overflow:hidden;line-height:1.2}
+.ticker .txt.lines .ln span{display:inline-block;will-change:transform}
+.ticker .txt.static{white-space:pre-line;left:.5em;right:.5em;transform:translate(0,-50%)}
+#opTicker .txt{color:var(--orange)}
+#wxTicker .txt{color:var(--cyan)}
+#wxTicker.alert .txt{color:var(--red);font-weight:700}
+#wxTicker.alert .lab{background:#5a0000}
+.bar{width:min(1400px,100%);display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;color:#888;font-size:13px}
+.bar button{background:#222;color:#ddd;border:1px solid #444;border-radius:6px;padding:6px 14px;font-size:14px;cursor:pointer}
+/* settings */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:24px 12px;z-index:10}
+.modal[hidden]{display:none}
+.sheet{background:#f7f7f5;color:#222;width:min(640px,100%);border-radius:10px;padding:20px 22px;font-size:15px}
+.sheet h2{margin:0 0 12px;font-size:20px}
+.sheet section{border-top:1px solid #ddd;padding:12px 0}
+.sheet h3{margin:0 0 8px;font-size:15px;color:#0f3a1d}
+.sheet label{display:block;margin:6px 0}
+.sheet input[type=text],.sheet input[type=password],.sheet select,.sheet textarea{width:100%;padding:7px 8px;border:1px solid #bbb;border-radius:6px;font-size:15px;background:#fff;color:#222}
+.sheet input[type=number]{width:72px;padding:5px;border:1px solid #bbb;border-radius:6px;font-size:15px}
+.sheet .chk{display:flex;gap:8px;align-items:center}
+.sheet .inline{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.sheet .gapline{margin:8px 0;line-height:1.9}
+.sheet .hint{color:#666;font-size:13px;margin:4px 0 0}
+.sheet button{padding:8px 14px;border-radius:6px;border:1px solid #999;background:#fff;font-size:14px;cursor:pointer;margin:2px 6px 2px 0}
+.sheet .primary{background:#0f3a1d;color:#fff;border-color:#0f3a1d}
+.sheet .actions{display:flex;justify-content:flex-end;border-top:1px solid #ddd;padding-top:12px}
+</style>
+</head>
+<body>
+
+<div class="board" id="board">
+  <div class="head"><div class="title" id="title">読み込み中…</div><div class="clock" id="clock">--:--:--</div></div>
+  <div class="dir" id="dir-up"><div class="dirlabel"></div><div class="rows"><div class="row"></div><div class="row"></div><div class="row"></div></div></div>
+  <div class="dir" id="dir-down"><div class="dirlabel"></div><div class="rows"><div class="row"></div><div class="row"></div><div class="row"></div></div></div>
+  <div class="ticker" id="opTicker"><div class="lab"><span>運行</span><span>情報</span></div><div class="win"><div class="txt"></div></div></div>
+  <div class="ticker" id="wxTicker"><div class="lab" id="wxLab"><span>気象</span><span>情報</span></div><div class="win"><div class="txt"></div></div></div>
+  <div class="ticker" id="memoTicker" hidden><div class="lab"><span>メモ</span></div><div class="win"><div class="txt"></div></div></div>
+</div>
+<div class="bar"><div id="status">準備中</div><button id="openSettings" type="button">設定</button></div>
+
+<div class="modal" id="settings" hidden>
+ <div class="sheet">
+  <h2>設定</h2>
+  <section>
+   <h3>ODPT</h3>
+   <label>チャレンジ2026 アクセストークン<input id="sToken" type="password" autocomplete="off"></label>
+   <label>デモモード（トークンなしで画面と注意表示を確認）<select id="sDemo">
+    <option value="">使わない</option><option value="mix">デモ：上りパターンA／下りパターンB</option>
+    <option value="A">デモ：パターンA（発車後に間隔が開く）</option><option value="B">デモ：パターンB（しばらく電車が来ない）</option>
+    <option value="none">デモ：注意表示なし</option><option value="T">デモ：折り返し元の列車が遅れている</option></select></label>
+   <p class="hint">トークンはこのブラウザの中にだけ保存され、ファイルには書き込まれません。</p>
+  </section>
+  <section>
+   <h3>路線・駅</h3>
+   <label>路線<select id="sLine"></select></label>
+   <label>駅<select id="sStation"></select></label>
+  </section>
+  <section>
+   <h3>駅までの所要時間</h3>
+   <div class="inline">駅まで<input id="sWalk" type="number" min="0" max="180" inputmode="numeric">分</div>
+   <p class="hint">※<span id="sWalkEcho">0</span>分以内に発車する電車が非表示になります。</p>
+  </section>
+  <section>
+   <h3>間隔の注意表示</h3>
+   <div class="gapline">この電車が発車したあと<br><input id="sGapA" type="number" min="1" max="180">分以上、電車の間隔が開くとき</div>
+   <div class="gapline"><input id="sGapB" type="number" min="1" max="180">分以上、<br>次の列車が来ないとき</div>
+   <div class="gapline">折り返し元の列車が<input id="sTurnMin" type="number" min="1" max="60">分以上遅れているとき<br>（終着駅で、折り返す列車の下に注意を表示）</div>
+   <div class="inline">適用時間1<input id="sW1s" type="number" min="0" max="24">時〜<input id="sW1e" type="number" min="0" max="24">時</div>
+   <div class="inline">適用時間2<input id="sW2s" type="number" min="0" max="24">時〜<input id="sW2e" type="number" min="0" max="24">時（空欄で無効）</div>
+  </section>
+  <section>
+   <h3>表示の切替秒数（列車情報）</h3>
+   <div class="inline">日本語<input id="sSecJa" type="number" min="1" max="30">ひらがな<input id="sSecHira" type="number" min="1" max="30">英語<input id="sSecEn" type="number" min="1" max="30">中国語<input id="sSecZh" type="number" min="1" max="30"></div>
+   <p class="hint">交互表示する項目（新宿経由→行先、現在地→駅名→遅れ など）は、1項目ごとにこの秒数で切り替わります。</p>
+  </section>
+  <section>
+   <h3>表示する言語</h3>
+   <div class="inline"><label class="chk"><input id="sNoHira" type="checkbox">ひらがなを表示しない</label><label class="chk"><input id="sNoEn" type="checkbox">英語を表示しない</label><label class="chk"><input id="sNoZh" type="checkbox">中国語を表示しない</label></div>
+   <p class="hint">チェックした言語は、列車・運行情報・気象情報などすべての表示から外れます（日本語は常に表示）。</p>
+  </section>
+  <section>
+   <h3>画面の上下の長さ</h3>
+   <div class="inline">縦画面<input id="sVsP" type="number" min="50" max="150">％　横画面<input id="sVsL" type="number" min="50" max="150">％</div>
+   <p class="hint">100％が標準です。横画面で下が見切れるときは、横画面を小さく（例：85）してください。行や帯の高さだけが変わり、文字の大きさは変わりません。</p>
+  </section>
+  <section>
+   <h3>天気予報の地域</h3>
+   <label class="chk"><input id="sWxAuto" type="checkbox">駅の位置から自動で判別する</label>
+   <label>都道府県<select id="sWxPref"></select></label>
+   <label>市区町村<select id="sWxCity"></select></label>
+   <p class="hint" id="wxHint"></p>
+  </section>
+  <section>
+   <h3>地震情報</h3>
+   <label class="chk"><input id="sEqAuto" type="checkbox">駅の位置から自動で判別する</label>
+   <label>都道府県<select id="sEqPref"></select></label>
+   <label>市区町村<select id="sEqCity"></select></label>
+   <div class="inline">震度<select id="sEqMin" style="width:auto"></select>以上で表示</div>
+   <p class="hint">震度速報（地域単位）は選んだ都道府県内の地域、続報は選んだ市区町村の震度で判定します。</p>
+  </section>
+  <section>
+   <h3>自由記述欄</h3>
+   <input id="sMemo" type="text" maxlength="200" placeholder="例: 本日は臨時ダイヤです">
+   <p class="hint">気象情報の下に表示する文字です。空欄のときは欄ごと表示されません（駅や路線に関係なく表示）。</p>
+  </section>
+  <section>
+   <h3>津波情報（首都圏沿岸）</h3>
+   <div id="sTsu" class="inline"></div>
+  </section>
+  <section>
+   <h3>気象庁データの中継URL（任意）</h3>
+   <input id="sProxy" type="text" placeholder="例: https://example.com/proxy?url={url}">
+   <p class="hint">気象庁の情報がブラウザから直接読めない場合だけ設定します。{url} の位置に元のURLが入ります。</p>
+  </section>
+  <section>
+   <h3>よみがな辞書</h3>
+   <textarea id="sDict" rows="5"></textarea>
+   <p class="hint">1行に「漢字=よみ」。ひらがな表示で読みが見つからない語に使います。</p>
+  </section>
+  <section>
+   <h3>列車データの確認</h3>
+   <button type="button" id="tDbg">いまの列車データを表示</button><button type="button" id="tStReload">駅名データを取り直す</button>
+   <pre id="dbgOut" style="white-space:pre-wrap;font-size:12px;background:#fff;border:1px solid #ccc;padding:6px;max-height:300px;overflow:auto" hidden></pre>
+   <p class="hint">表示が残り続ける列車があるとき、ODPTから届いている位置（どの駅・どの駅間か）を確認できます。</p>
+  </section>
+  <section>
+   <h3>表示テスト</h3>
+   <button type="button" id="tEq">地震の表示テスト</button><button type="button" id="tTsu">津波の表示テスト</button><button type="button" id="tClear">テスト解除</button>
+   <p class="hint">2分間だけテスト用の防災情報を流します（保存は不要）。</p>
+  </section>
+  <div class="actions"><button type="button" id="sCancel">閉じる</button><button type="button" id="sSave" class="primary">保存して反映</button></div>
+ </div>
+</div>
+
+<script>
+'use strict';
+/* ================= 基本設定 ================= */
+const $ = s => document.querySelector(s);
+const LANGS = ['ja','hira','en','zh'];
+const STORE = 'odptLedBoard.v1';
+const API = 'https://api-challenge.odpt.org/api/v4/';
+const OP = 'odpt.Operator:JR-East';
+const JMA_FORECAST = c => `https://www.jma.go.jp/bosai/forecast/data/forecast/${c}.json`;
+const JMA_AREA = 'https://www.jma.go.jp/bosai/common/const/area.json';
+const JMA_EQVOL = 'https://www.data.jma.go.jp/developer/xml/feed/eqvol_l.xml';
+const GSI_REV = (lat,lon) => `https://mreversegeocoder.gsi.go.jp/reverse-geocoder/LonLatToAddress?lat=${lat}&lon=${lon}`;
+
+const TSU = {
+ '東京湾内湾':['とうきょうわん ないわん','Inner Tokyo Bay','东京湾内湾'],
+ '相模湾・三浦半島':['さがみわん・みうらはんとう','Sagami Bay and Miura Peninsula','相模湾・三浦半岛'],
+ '千葉県九十九里・外房':['ちばけん くじゅうくり・そとぼう','Kujukuri and Sotobo, Chiba','千叶县九十九里・外房'],
+ '千葉県内房':['ちばけん うちぼう','Uchibo, Chiba','千叶县内房'],
+ '伊豆諸島':['いずしょとう','Izu Islands','伊豆诸岛'],
+ '茨城県':['いばらきけん','Ibaraki','茨城县']
+};
+const TSU_KIND = [
+ ['大津波警報','おおつなみけいほう','Major Tsunami Warning','大海啸警报'],
+ ['津波警報','つなみけいほう','Tsunami Warning','海啸警报'],
+ ['津波注意報','つなみちゅういほう','Tsunami Advisory','海啸注意报']
+];
+
+const DEFAULTS = {
+ token:'', demo:false, line:'tokaido', station:'',
+ gapA:25, gapB:25, w1s:6, w1e:22, w2s:'', w2e:'',
+ sec:{ja:4,hira:4,en:2,zh:2},
+ wxAuto:true, wxPref:'14', wxCity:'',
+ eqAuto:true, eqPref:'14', eqCity:'', eqMin:'3',
+ tsuAreas:['東京湾内湾','相模湾・三浦半島','千葉県九十九里・外房','千葉県内房','茨城県'],
+ turnMin:5, walk:0, skip:{hira:false,en:false,zh:false}, vs:{p:100,l:100}, memo:'', proxy:'', dict:'内房=うちぼう\n外房=そとぼう\n大津波=おおつなみ'
+};
+function loadSettings(){
+ try{ const s = JSON.parse(localStorage.getItem(STORE)||'{}'); if(s.demo===true) s.demo='mix'; return {...DEFAULTS,...s,sec:{...DEFAULTS.sec,...(s.sec||{})},skip:{...DEFAULTS.skip,...(s.skip||{})},vs:{...DEFAULTS.vs,...(s.vs||{})}}; }
+ catch(e){ return {...DEFAULTS}; }
+}
+function saveSettings(s){ try{ localStorage.setItem(STORE, JSON.stringify(s)); }catch(e){ alert('設定を保存できませんでした（ブラウザの保存領域が使えません）'); } }
+let S = loadSettings();
+const isOff = L => L!=='ja' && !!(S.skip&&S.skip[L]);
+
+/* ================= 路線の定義 ================= */
+const DIR_LAB = {
+ up:   {ja:'上り',hira:'のぼり',en:'Inbound',zh:'上行'},
+ down: {ja:'下り',hira:'くだり',en:'Outbound',zh:'下行'},
+ north:{ja:'北行',hira:'ほっこう',en:'Northbound',zh:'北行'},
+ south:{ja:'南行',hira:'なんこう',en:'Southbound',zh:'南行'},
+ none: null
+};
+const LINES = {
+ tokaido:{ja:'東海道線',hira:'とうかいどうせん',en:'Tokaido Line',zh:'东海道线',
+  ids:['odpt.Railway:JR-East.Tokaido'],kw:['東海道'],lab:['up','down'],
+  stations:'東京 新橋 品川 川崎 横浜 戸塚 大船 藤沢 辻堂 茅ケ崎 平塚 大磯 二宮 国府津 鴨宮 小田原',
+  comps:[{ids:['odpt.Railway:JR-East.ShonanShinjuku'],kw:['湘南新宿'],at:'藤沢 辻堂 茅ケ崎 平塚 大磯 二宮 国府津 鴨宮 小田原'}],
+  demo:['Local','Rapid','LimitedExpress']},
+ yokosuka:{ja:'横須賀線',hira:'よこすかせん',en:'Yokosuka Line',zh:'横须贺线',
+  ids:['odpt.Railway:JR-East.Yokosuka'],kw:['横須賀'],lab:['up','down'],
+  stations:'東京 新橋 品川 西大井 武蔵小杉 新川崎 横浜 保土ケ谷 東戸塚 戸塚 大船 北鎌倉 鎌倉 逗子 東逗子 田浦 横須賀 衣笠 久里浜',
+  comps:[{ids:['odpt.Railway:JR-East.ShonanShinjuku'],kw:['湘南新宿'],at:'西大井 武蔵小杉 新川崎 横浜 保土ケ谷 東戸塚 北鎌倉 鎌倉 逗子'},
+         {ids:['odpt.Railway:JR-East.SobuRapid'],kw:['総武快速','総武線快速'],at:'東京 新橋 品川 西大井 武蔵小杉 新川崎 横浜 保土ケ谷 東戸塚 戸塚 大船 北鎌倉 鎌倉 逗子 東逗子 田浦 横須賀 衣笠 久里浜'}],
+  demo:['Local','Rapid']},
+ keihin:{ja:'京浜東北線',hira:'けいひんとうほくせん',en:'Keihin-Tohoku Line',zh:'京滨东北线',
+  ids:['odpt.Railway:JR-East.KeihinTohokuNegishi','odpt.Railway:JR-East.KeihinTohoku'],kw:['京浜東北'],lab:['north','south'],
+  stations:'大宮 さいたま新都心 与野 北浦和 浦和 南浦和 蕨 西川口 川口 赤羽 東十条 王子 上中里 田端 西日暮里 日暮里 鶯谷 上野 御徒町 秋葉原 神田 東京 有楽町 新橋 浜松町 田町 高輪ゲートウェイ 品川 大井町 大森 蒲田 川崎 鶴見 新子安 東神奈川 横浜 桜木町 関内 石川町 山手 根岸 磯子 新杉田 洋光台 港南台 本郷台 大船',
+  comps:[{ids:['odpt.Railway:JR-East.Yokohama'],kw:['横浜線'],at:'横浜 桜木町 関内 石川町 山手 根岸 磯子 新杉田 洋光台 港南台 本郷台 大船'}],
+  demo:['Local','Rapid']},
+ chuo:{ja:'中央線快速電車',hira:'ちゅうおうせんかいそくでんしゃ',en:'Chuo Line (Rapid)',zh:'中央线快速',
+  ids:['odpt.Railway:JR-East.ChuoRapid'],kw:['中央線快速','中央快速'],lab:['up','down'],
+  stations:'東京 神田 御茶ノ水 四ツ谷 新宿 中野 高円寺 阿佐ケ谷 荻窪 西荻窪 吉祥寺 三鷹 武蔵境 東小金井 武蔵小金井 国分寺 西国分寺 国立 立川 日野 豊田 八王子 西八王子 高尾',
+  comps:[{ids:['odpt.Railway:JR-East.Ome'],kw:['青梅'],at:'東京 神田 御茶ノ水 四ツ谷 新宿 中野 荻窪 吉祥寺 三鷹 国分寺 立川'},
+         {ids:['odpt.Railway:JR-East.Chuo'],kw:['中央本線'],at:'東京 神田 御茶ノ水 四ツ谷 新宿 中野 高円寺 阿佐ケ谷 荻窪 西荻窪 吉祥寺 三鷹 武蔵境 東小金井 武蔵小金井 国分寺 西国分寺 国立 立川 日野 豊田 八王子 西八王子 高尾'}],
+  demo:['Rapid','ChuoSpecialRapid','OmeSpecialRapid']},
+ chuosobu:{ja:'中央・総武線各駅停車',hira:'ちゅうおう・そうぶせん かくえきていしゃ',en:'Chuo-Sobu Line (Local)',zh:'中央・总武线各站停车',
+  ids:['odpt.Railway:JR-East.ChuoSobuLocal'],kw:['中央・総武','中央総武','総武線各駅'],lab:['none','none'],
+  stations:'中野 東中野 大久保 新宿 代々木 千駄ケ谷 信濃町 四ツ谷 市ケ谷 飯田橋 水道橋 御茶ノ水 秋葉原 浅草橋 両国 錦糸町 亀戸 平井 新小岩 小岩 市川 本八幡 下総中山 西船橋 船橋 東船橋 津田沼',
+  comps:[],demo:['Local']},
+ soburapid:{ja:'総武快速線',hira:'そうぶかいそくせん',en:'Sobu Line (Rapid)',zh:'总武快速线',
+  ids:['odpt.Railway:JR-East.SobuRapid'],kw:['総武快速','総武線快速'],lab:['up','down'],
+  stations:'東京 新日本橋 馬喰町 錦糸町 新小岩 市川 船橋 津田沼',
+  comps:[{ids:['odpt.Railway:JR-East.Yokosuka'],kw:['横須賀'],at:'東京 新日本橋 馬喰町 錦糸町 新小岩 市川 船橋 津田沼'}],
+  demo:['Rapid','LimitedExpress']},
+ nambu:{ja:'南武線',hira:'なんぶせん',en:'Nambu Line',zh:'南武线',
+  ids:['odpt.Railway:JR-East.Nambu'],kw:['南武'],lab:['up','down'],
+  stations:'川崎 尻手 矢向 鹿島田 平間 向河原 武蔵小杉 武蔵中原 武蔵新城 武蔵溝ノ口 津田山 久地 宿河原 登戸 中野島 稲田堤 矢野口 稲城長沼 南多摩 府中本町 分倍河原 西府 谷保 矢川 西国立 立川',
+  comps:[],demo:['Local','Rapid']},
+ yokohama:{ja:'横浜線',hira:'よこはません',en:'Yokohama Line',zh:'横滨线',
+  ids:['odpt.Railway:JR-East.Yokohama'],kw:['横浜線'],lab:['up','down'],
+  stations:'東神奈川 大口 菊名 新横浜 小机 鴨居 中山 十日市場 長津田 成瀬 町田 古淵 淵野辺 矢部 相模原 橋本 相原 八王子みなみ野 片倉 八王子',
+  comps:[],demo:['Local','Rapid']},
+ saikyo:{ja:'埼京線',hira:'さいきょうせん',en:'Saikyo Line',zh:'埼京线',
+  ids:['odpt.Railway:JR-East.SaikyoKawagoe','odpt.Railway:JR-East.Saikyo'],kw:['埼京'],lab:['up','down'],
+  stations:'大崎 恵比寿 渋谷 新宿 池袋 板橋 十条 赤羽 北赤羽 浮間舟渡 戸田公園 戸田 北戸田 武蔵浦和 中浦和 南与野 与野本町 北与野 大宮',
+  comps:[{ids:['odpt.Railway:JR-East.ShonanShinjuku'],kw:['湘南新宿'],at:'大崎 恵比寿 渋谷 新宿 池袋'}],
+  demo:['Local','Rapid','CommuterRapid']},
+ jobanlocal:{ja:'常磐線各駅停車',hira:'じょうばんせん かくえきていしゃ',en:'Joban Line (Local)',zh:'常磐线各站停车',
+  ids:['odpt.Railway:JR-East.JobanLocal'],kw:['常磐線各駅','常磐線各停','常磐緩行'],lab:['up','down'],
+  stations:'綾瀬 亀有 金町 松戸 北松戸 馬橋 新松戸 北小金 南柏 柏 北柏 我孫子 天王台 取手',
+  comps:[],demo:['Local']},
+ jobanrapid:{ja:'常磐線快速',hira:'じょうばんせん かいそく',en:'Joban Line (Rapid)',zh:'常磐线快速',
+  ids:['odpt.Railway:JR-East.JobanRapid'],kw:['常磐線快速','常磐快速'],lab:['up','down'],
+  stations:'品川 新橋 東京 上野 日暮里 三河島 南千住 北千住 松戸 柏 我孫子 天王台 取手 藤代 龍ケ崎市 牛久 ひたち野うしく 荒川沖 土浦',
+  comps:[{ids:['odpt.Railway:JR-East.Joban'],kw:['常磐線'],at:'品川 新橋 東京 上野 日暮里 北千住 松戸 柏 我孫子 天王台 取手 藤代 龍ケ崎市 牛久 ひたち野うしく 荒川沖 土浦'}],
+  demo:['Rapid','SpecialRapid','Local']}
+};
+/* 端の駅の扱い。hatch=[上り端,下り端]：1なら本当の終点（または他社線直通）で斜線、0なら区切りなので列車を表示。
+   outUp/outDown=範囲の外側の駅（方向判定用、範囲に近い順）、bey=区切り駅での方面表示 */
+const EXTRA = {
+ tokaido:{hatch:[0,0],outUp:'神田 秋葉原 御徒町 上野',outDown:'早川 根府川 真鶴 湯河原 熱海',bey:[['上野'],['熱海']]},
+ yokosuka:{hatch:[0,1],outUp:'新日本橋 馬喰町 錦糸町 新小岩 市川 船橋 津田沼',bey:[['千葉'],null]},
+ keihin:{hatch:[1,1]},
+ chuo:{hatch:[1,0],outDown:'相模湖 藤野 上野原 四方津 大月',bey:[null,['大月']]},
+ chuosobu:{hatch:[1,0],outDown:'幕張本郷 幕張 新検見川 稲毛 西千葉 千葉',bey:[null,['千葉']]},
+ soburapid:{hatch:[0,0],outUp:'新橋 品川 西大井 武蔵小杉 新川崎 横浜 保土ケ谷 東戸塚 戸塚 大船',outDown:'幕張本郷 幕張 新検見川 稲毛 西千葉 千葉',bey:[['品川','横浜'],['千葉']]},
+ nambu:{hatch:[1,1]},
+ yokohama:{hatch:[0,1],outUp:'横浜 桜木町 関内 石川町 山手 根岸 磯子 新杉田 洋光台 港南台 本郷台 大船',bey:[['桜木町','大船'],null]},
+ saikyo:{hatch:[1,0],outDown:'日進 指扇 南古谷 川越',bey:[null,['川越']]},
+ jobanlocal:{hatch:[1,1]},
+ jobanrapid:{hatch:[1,0],outDown:'神立 高浜 石岡',bey:[null,['水戸']]}
+};
+for(const k in LINES){ const L=LINES[k]; Object.assign(L, EXTRA[k]||{}); L.stations=L.stations.split(' '); L.comps.forEach(c=>c.at=c.at.split(' ')); }
+
+/* ================= 辞書 ================= */
+const YOMI = {};
+`東京 とうきょう|新橋 しんばし|品川 しながわ|川崎 かわさき|横浜 よこはま|戸塚 とつか|大船 おおふな|藤沢 ふじさわ|辻堂 つじどう|茅ケ崎 ちがさき|平塚 ひらつか|大磯 おおいそ|二宮 にのみや|国府津 こうづ|鴨宮 かものみや|小田原 おだわら|早川 はやかわ|根府川 ねぶかわ|真鶴 まなづる|湯河原 ゆがわら|熱海 あたみ|沼津 ぬまづ|伊東 いとう|伊豆急下田 いずきゅうしもだ|修善寺 しゅぜんじ|西大井 にしおおい|武蔵小杉 むさしこすぎ|新川崎 しんかわさき|保土ケ谷 ほどがや|東戸塚 ひがしとつか|北鎌倉 きたかまくら|鎌倉 かまくら|逗子 ずし|東逗子 ひがしずし|田浦 たうら|横須賀 よこすか|衣笠 きぬがさ|久里浜 くりはま|新日本橋 しんにほんばし|馬喰町 ばくろちょう|錦糸町 きんしちょう|新小岩 しんこいわ|市川 いちかわ|船橋 ふなばし|津田沼 つだぬま|千葉 ちば|稲毛 いなげ|成田空港 なりたくうこう|成田 なりた|佐倉 さくら|君津 きみつ|木更津 きさらづ|上総一ノ宮 かずさいちのみや|鹿島神宮 かしまじんぐう|蘇我 そが|大宮 おおみや|さいたま新都心 さいたましんとしん|与野 よの|北浦和 きたうらわ|浦和 うらわ|南浦和 みなみうらわ|蕨 わらび|西川口 にしかわぐち|川口 かわぐち|赤羽 あかばね|東十条 ひがしじゅうじょう|王子 おうじ|上中里 かみなかざと|田端 たばた|西日暮里 にしにっぽり|日暮里 にっぽり|鶯谷 うぐいすだに|上野 うえの|御徒町 おかちまち|秋葉原 あきはばら|神田 かんだ|有楽町 ゆうらくちょう|浜松町 はままつちょう|田町 たまち|高輪ゲートウェイ たかなわげーとうぇい|大井町 おおいまち|大森 おおもり|蒲田 かまた|鶴見 つるみ|新子安 しんこやす|東神奈川 ひがしかながわ|桜木町 さくらぎちょう|関内 かんない|石川町 いしかわちょう|山手 やまて|根岸 ねぎし|磯子 いそご|新杉田 しんすぎた|洋光台 ようこうだい|港南台 こうなんだい|本郷台 ほんごうだい|御茶ノ水 おちゃのみず|四ツ谷 よつや|新宿 しんじゅく|中野 なかの|高円寺 こうえんじ|阿佐ケ谷 あさがや|荻窪 おぎくぼ|西荻窪 にしおぎくぼ|吉祥寺 きちじょうじ|三鷹 みたか|武蔵境 むさしさかい|東小金井 ひがしこがねい|武蔵小金井 むさしこがねい|国分寺 こくぶんじ|西国分寺 にしこくぶんじ|国立 くにたち|立川 たちかわ|日野 ひの|豊田 とよだ|八王子 はちおうじ|西八王子 にしはちおうじ|高尾 たかお|青梅 おうめ|河口湖 かわぐちこ|大月 おおつき|拝島 はいじま|武蔵五日市 むさしいつかいち|相模湖 さがみこ|甲府 こうふ|奥多摩 おくたま|東中野 ひがしなかの|大久保 おおくぼ|代々木 よよぎ|千駄ケ谷 せんだがや|信濃町 しなのまち|市ケ谷 いちがや|飯田橋 いいだばし|水道橋 すいどうばし|浅草橋 あさくさばし|両国 りょうごく|亀戸 かめいど|平井 ひらい|小岩 こいわ|本八幡 もとやわた|下総中山 しもうさなかやま|西船橋 にしふなばし|東船橋 ひがしふなばし|幕張本郷 まくはりほんごう|幕張 まくはり|新検見川 しんけみがわ|西千葉 にしちば|尻手 しって|矢向 やこう|鹿島田 かしまだ|平間 ひらま|向河原 むかいがわら|武蔵中原 むさしなかはら|武蔵新城 むさししんじょう|武蔵溝ノ口 むさしみぞのくち|津田山 つだやま|久地 くじ|宿河原 しゅくがわら|登戸 のぼりと|中野島 なかのしま|稲田堤 いなだづつみ|矢野口 やのくち|稲城長沼 いなぎながぬま|南多摩 みなみたま|府中本町 ふちゅうほんまち|分倍河原 ぶばいがわら|西府 にしふ|谷保 やほ|矢川 やがわ|西国立 にしくにたち|大口 おおぐち|菊名 きくな|新横浜 しんよこはま|小机 こづくえ|鴨居 かもい|中山 なかやま|十日市場 とおかいちば|長津田 ながつた|成瀬 なるせ|町田 まちだ|古淵 こぶち|淵野辺 ふちのべ|矢部 やべ|相模原 さがみはら|橋本 はしもと|相原 あいはら|八王子みなみ野 はちおうじみなみの|片倉 かたくら|宇都宮 うつのみや|小金井 こがねい|古河 こが|小山 おやま|黒磯 くろいそ|高崎 たかさき|籠原 かごはら|深谷 ふかや|熊谷 くまがや|本庄 ほんじょう|前橋 まえばし|新前橋 しんまえばし|土浦 つちうら|勝田 かつた|水戸 みと|我孫子 あびこ|取手 とりで|尾久 おく|池袋 いけぶくろ|渋谷 しぶや|恵比寿 えびす|大崎 おおさき|新木場 しんきば|海老名 えびな|二俣川 ふたまたがわ|湘南台 しょうなんだい|羽沢横浜国大 はざわよこはまこくだい|川越 かわごえ|逗子・葉山 ずし・はやま|板橋 いたばし|十条 じゅうじょう|北赤羽 きたあかばね|浮間舟渡 うきまふなど|戸田公園 とだこうえん|戸田 とだ|北戸田 きたとだ|武蔵浦和 むさしうらわ|中浦和 なかうらわ|南与野 みなみよの|与野本町 よのほんまち|北与野 きたよの|指扇 さしおうぎ|綾瀬 あやせ|亀有 かめあり|金町 かなまち|松戸 まつど|北松戸 きたまつど|馬橋 まばし|新松戸 しんまつど|北小金 きたこがね|南柏 みなみかしわ|柏 かしわ|北柏 きたかしわ|天王台 てんのうだい|三河島 みかわしま|南千住 みなみせんじゅ|北千住 きたせんじゅ|代々木上原 よよぎうえはら|唐木田 からきだ|本厚木 ほんあつぎ|伊勢原 いせはら|高萩 たかはぎ|いわき いわき|品川 しながわ|三島 みしま|函南 かんなみ|万座・鹿沢口 まんざ・かざわぐち|長野原草津口 ながのはらくさつぐち|渋川 しぶかわ|大前 おおまえ|伊東 いとう|新前橋 しんまえばし|河口湖 かわぐちこ`
+ .split('|').forEach(p=>{ const [k,v]=p.split(' '); YOMI[k]=v; });
+'藤代 ふじしろ|龍ケ崎市 りゅうがさきし|牛久 うしく|ひたち野うしく ひたちのうしく|荒川沖 あらかわおき|神立 かんだつ|高浜 たかはま|石岡 いしおか|日進 にっしん|南古谷 みなみふるや|藤野 ふじの|上野原 うえのはら|四方津 しおつ|猿橋 さるはし|早川 はやかわ'
+ .split('|').forEach(p=>{ const [k,v]=p.split(' '); YOMI[k]=v; });
+
+const TYPES = {
+ Local:['普通','ふつう','Local','普通'],
+ LocalKaku:['各駅停車','かくてい','Local','各站停车'],
+ Rapid:['快速','かいそく','Rapid','快速'],
+ SpecialRapid:['特別\n快速','とくべつ\nかいそく','Special\nRapid','特别\n快速'],
+ CommuterRapid:['通勤快速','つうかい','Commuter Rapid','通勤快速'],
+ ChuoSpecialRapid:['中央\n特快','ちゅうおう\nとっかい','Chuo\nSpl. Rapid','中央\n特快'],
+ OmeSpecialRapid:['青梅\n特快','おうめ\nとっかい','Ome\nSpl. Rapid','青梅\n特快'],
+ CommuterSpecialRapid:['通勤特快','つうきんとっかい','Commuter Spl. Rapid','通勤特快'],
+ HolidayRapid:['ホリデー快速','ほりでー','Holiday Rapid','假日快速'],
+ LimitedExpress:['特急','とっきゅう','Ltd. Express','特急'],
+ Express:['急行','きゅうこう','Express','急行'],
+ Liner:['ライナー','らいなー','Liner','Liner']
+};
+const TYPE_STYLE = {
+ Local:{c:'#f4f4f4'}, LocalKaku:{c:'#f4f4f4'},
+ Rapid:{bg:'#ef7a00'}, HolidayRapid:{bg:'#ef7a00'}, CommuterRapid:{bg:'#e4007f'}, SpecialRapid:{bg:'#1f6fd6'},
+ ChuoSpecialRapid:{c:'#ff9a1f'}, OmeSpecialRapid:{c:'#ff9a1f'}, CommuterSpecialRapid:{c:'#ff6fb5'},
+ LimitedExpress:{c:'#ff3b30'}, Express:{c:'#ff3b30'}, Liner:{c:'#3cc8ff'}
+};
+
+const PREFS = {'08':['茨城県','いばらきけん','Ibaraki','茨城县','080000'],'11':['埼玉県','さいたまけん','Saitama','埼玉县','110000'],'12':['千葉県','ちばけん','Chiba','千叶县','120000'],
+ '13':['東京都','とうきょうと','Tokyo','东京都','130000'],'14':['神奈川県','かながわけん','Kanagawa','神奈川县','140000']};
+const WX_AREAS = {
+ '130010':['東京地方','とうきょうちほう','Tokyo area','东京地区'],
+ '140010':['神奈川県東部','かながわけん とうぶ','Eastern Kanagawa','神奈川县东部'],
+ '140020':['神奈川県西部','かながわけん せいぶ','Western Kanagawa','神奈川县西部'],
+ '110010':['埼玉県南部','さいたまけん なんぶ','Southern Saitama','埼玉县南部'],
+ '110020':['埼玉県北部','さいたまけん ほくぶ','Northern Saitama','埼玉县北部'],
+ '110030':['埼玉県秩父地方','さいたまけん ちちぶちほう','Chichibu, Saitama','埼玉县秩父地区'],
+ '120010':['千葉県北西部','ちばけん ほくせいぶ','Northwestern Chiba','千叶县西北部'],
+ '120020':['千葉県北東部','ちばけん ほくとうぶ','Northeastern Chiba','千叶县东北部'],
+ '120030':['千葉県南部','ちばけん なんぶ','Southern Chiba','千叶县南部'],
+ '080010':['茨城県北部','いばらきけん ほくぶ','Northern Ibaraki','茨城县北部'],
+ '080020':['茨城県南部','いばらきけん なんぶ','Southern Ibaraki','茨城县南部']
+};
+const EQ_REG = {
+ '東京都23区':['とうきょうと にじゅうさんく','Tokyo 23 Wards','东京都23区'],
+ '東京都多摩東部':['とうきょうと たまとうぶ','Eastern Tama, Tokyo','东京都多摩东部'],
+ '東京都多摩西部':['とうきょうと たませいぶ','Western Tama, Tokyo','东京都多摩西部'],
+ '神奈川県東部':['かながわけん とうぶ','Eastern Kanagawa','神奈川县东部'],
+ '神奈川県西部':['かながわけん せいぶ','Western Kanagawa','神奈川县西部'],
+ '埼玉県南部':['さいたまけん なんぶ','Southern Saitama','埼玉县南部'],
+ '埼玉県北部':['さいたまけん ほくぶ','Northern Saitama','埼玉县北部'],
+ '埼玉県秩父':['さいたまけん ちちぶ','Chichibu, Saitama','埼玉县秩父'],
+ '千葉県北西部':['ちばけん ほくせいぶ','Northwestern Chiba','千叶县西北部'],
+ '千葉県北東部':['ちばけん ほくとうぶ','Northeastern Chiba','千叶县东北部'],
+ '千葉県南部':['ちばけん なんぶ','Southern Chiba','千叶县南部'],
+ '茨城県北部':['いばらきけん ほくぶ','Northern Ibaraki','茨城县北部'],
+ '茨城県南部':['いばらきけん なんぶ','Southern Ibaraki','茨城县南部']
+};
+const INT_ORDER = ['1','2','3','4','5-','5+','6-','6+','7'];
+const INT_TXT = {'1':['1','1','1','1'],'2':['2','2','2','2'],'3':['3','3','3','3'],'4':['4','4','4','4'],
+ '5-':['5弱','5じゃく','5 Lower','5弱'],'5+':['5強','5きょう','5 Upper','5强'],'6-':['6弱','6じゃく','6 Lower','6弱'],'6+':['6強','6きょう','6 Upper','6强'],'7':['7','7','7','7']};
+
+const SIMP = {};
+('東东浜滨濱滨島岛嶋岛鶴鹤須须賀贺線线駅站間间関关錦锦糸丝亀龟龜龟戸户塚冢宮宫場场鎌镰倉仓沢泽澤泽豊丰葉叶橋桥飯饭長长鷹鹰車车臨临國国総总見见検检稲稻淵渊黒黑鴨鸭鉄铁気气発发時时遅迟現现別别開开様样運运転转門门園园陽阳郷乡張张溝沟窪洼馬马両两蘇苏広广荘庄寿寿頭头会会実实来来輪轮鶯莺鳥鸟崎崎ノ之')
+ .replace(/(.)(.)/g,(m,a,b)=>{SIMP[a]=b;return '';});
+
+/* ================= 文字の変換 ================= */
+const ST_ALIAS = {'佐貫':'龍ケ崎市','竜ケ崎市':'龍ケ崎市'}; // 旧駅名・別表記を同じ駅にそろえる
+const norm = s => { const t=(s||'').replace(/[ヶヵｹ]/g,'ケ').replace(/[ 　]/g,'').replace(/駅$/,''); return ST_ALIAS[t]||t; };
+const kata2hira = s => (s||'').replace(/[\u30a1-\u30f6]/g, c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+const z2h = s => (s||'').replace(/[０-９]/g, c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+const toSimp = s => [...(s||'')].map(c=> SIMP[c]!==undefined ? SIMP[c] : (c==='ケ'||c==='ツ'?'':c)).join('');
+const KANA_R = {};
+('きゃkya きゅkyu きょkyo しゃsha しゅshu しょsho ちゃcha ちゅchu ちょcho にゃnya にゅnyu にょnyo ひゃhya ひゅhyu ひょhyo みゃmya みゅmyu みょmyo りゃrya りゅryu りょryo ぎゃgya ぎゅgyu ぎょgyo じゃja じゅju じょjo びゃbya びゅbyu びょbyo ぴゃpya ぴゅpyu ぴょpyo '+
+ 'あa いi うu えe おo かka きki くku けke こko さsa しshi すsu せse そso たta ちchi つtsu てte とto なna にni ぬnu ねne のno はha ひhi ふfu へhe ほho まma みmi むmu めme もmo やya ゆyu よyo らra りri るru れre ろro わwa をo んn がga ぎgi ぐgu げge ごgo ざza じji ずzu ぜze ぞzo だda ぢji づzu でde どdo ばba びbi ぶbu べbe ぼbo ぱpa ぴpi ぷpu ぺpe ぽpo ゃya ゅyu ょyo ぁa ぃi ぅu ぇe ぉo')
+ .split(' ').forEach(p=>{ const m=p.match(/^([ぁ-ん]+)([a-z]+)$/); if(m) KANA_R[m[1]]=m[2]; });
+function romaji(h){
+ h = kata2hira(h).replace(/ー/g,''); let out='', i=0;
+ while(i<h.length){
+  const two=h.substr(i,2);
+  if(KANA_R[two]){ out+=KANA_R[two]; i+=2; continue; }
+  const c=h[i];
+  if(c==='っ'){ const r=KANA_R[h.substr(i+1,2)]||KANA_R[h[i+1]]||''; out+= r ? (r.startsWith('ch')?'t':r[0]) : ''; i++; continue; }
+  out += (KANA_R[c]!==undefined ? KANA_R[c] : (c==='・'?' ':c)); i++;
+ }
+ out = out.replace(/ou/g,'o').replace(/oo/g,'o').replace(/uu/g,'u');
+ return out.replace(/(^|[\s-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+}
+function userDict(){
+ const d=[]; (S.dict||'').split(/\n/).forEach(l=>{ const m=l.split('='); if(m.length===2&&m[0].trim()) d.push([m[0].trim(),m[1].trim()]); });
+ return d.sort((a,b)=>b[0].length-a[0].length);
+}
+function applyDict(text){ let t=text||''; for(const [k,v] of userDict()) t=t.split(k).join(v); return t; }
+SIMP['桜']='樱'; SIMP['龍']='龙'; SIMP['磯']='矶'; SIMP['籠']='笼';
+const ST_FB = {};
+(`maebashi 前橋 Maebashi|shinmaebashi 新前橋 Shin-Maebashi|takasaki 高崎 Takasaki|kagohara 籠原 Kagohara|fukaya 深谷 Fukaya|kumagaya 熊谷 Kumagaya|honjo 本庄 Honjo|`+
+`utsunomiya 宇都宮 Utsunomiya|koganei 小金井 Koganei|oyama 小山 Oyama|koga 古河 Koga|kuroiso 黒磯 Kuroiso|numazu 沼津 Numazu|mishima 三島 Mishima|`+
+`kannami 函南 Kannami|atami 熱海 Atami|ito 伊東 Ito|izukyushimoda 伊豆急下田 Izukyu-Shimoda|shimoda 伊豆急下田 Izukyu-Shimoda|shuzenji 修善寺 Shuzenji|`+
+`yugawara 湯河原 Yugawara|manazuru 真鶴 Manazuru|kozu 国府津 Kozu|odawara 小田原 Odawara|hiratsuka 平塚 Hiratsuka|chigasaki 茅ケ崎 Chigasaki|`+
+`ebina 海老名 Ebina|shinkiba 新木場 Shin-Kiba|naritaairport 成田空港 Narita Airport|naritakuko 成田空港 Narita Airport|narita 成田 Narita|`+
+`chiba 千葉 Chiba|kimitsu 君津 Kimitsu|kisarazu 木更津 Kisarazu|kazusaichinomiya 上総一ノ宮 Kazusa-Ichinomiya|kashimajingu 鹿島神宮 Kashimajingu|sakura 佐倉 Sakura|`+
+`iwaki いわき Iwaki|takahagi 高萩 Takahagi|mito 水戸 Mito|katsuta 勝田 Katsuta|tsuchiura 土浦 Tsuchiura|toride 取手 Toride|abiko 我孫子 Abiko|`+
+`matsudo 松戸 Matsudo|kashiwa 柏 Kashiwa|ueno 上野 Ueno|shinagawa 品川 Shinagawa|tokyo 東京 Tokyo|otsuki 大月 Otsuki|kawaguchiko 河口湖 Kawaguchiko|`+
+`kofu 甲府 Kofu|ome 青梅 Ome|musashiitsukaichi 武蔵五日市 Musashi-Itsukaichi|haijima 拝島 Haijima|okutama 奥多摩 Okutama|takao 高尾 Takao|`+
+`hachioji 八王子 Hachioji|tachikawa 立川 Tachikawa|mitaka 三鷹 Mitaka|nakano 中野 Nakano|tsudanuma 津田沼 Tsudanuma|nishifunabashi 西船橋 Nishi-Funabashi|`+
+`kawagoe 川越 Kawagoe|sashiogi 指扇 Sashiogi|omiya 大宮 Omiya|akabane 赤羽 Akabane|ikebukuro 池袋 Ikebukuro|shinjuku 新宿 Shinjuku|osaki 大崎 Osaki|`+
+`ofuna 大船 Ofuna|zushi 逗子 Zushi|kurihama 久里浜 Kurihama|kamakura 鎌倉 Kamakura|isogo 磯子 Isogo|sakuragicho 桜木町 Sakuragicho|minamiurawa 南浦和 Minami-Urawa|`+
+`higashikanagawa 東神奈川 Higashi-Kanagawa|hashimoto 橋本 Hashimoto|nagatsuta 長津田 Nagatsuta|kawasaki 川崎 Kawasaki|noborito 登戸 Noborito|ayase 綾瀬 Ayase|manzakazawaguchi 万座・鹿沢口 Manza-Kazawaguchi|naganoharakusatsuguchi 長野原草津口 Naganohara-Kusatsuguchi|shibukawa 渋川 Shibukawa|omae 大前 Omae`)
+ .split('|').forEach(p=>{ const m=p.split(' '); ST_FB[m[0]]=[m[1], m.slice(2).join(' ')]; });
+/* ODPTに駅データがない会社（JR東海・伊東線/伊豆急・伊豆箱根・中央東線/大糸線・富士急 など）の行先。
+   書式：IDの末尾(英字小文字);日本語;ひらがな;英語;中国語 */
+const ZH_FB = {};
+(`atami;熱海;あたみ;Atami;热海|kannami;函南;かんなみ;Kannami;函南|mishima;三島;みしま;Mishima;三岛|numazu;沼津;ぬまづ;Numazu;沼津|`+
+`fuji;富士;ふじ;Fuji;富士|shizuoka;静岡;しずおか;Shizuoka;静冈|hamamatsu;浜松;はままつ;Hamamatsu;滨松|gotemba;御殿場;ごてんば;Gotemba;御殿场|`+
+`ajiro;網代;あじろ;Ajiro;网代|usami;宇佐美;うさみ;Usami;宇佐美|ito;伊東;いとう;Ito;伊东|izukogen;伊豆高原;いずこうげん;Izu-Kogen;伊豆高原|`+
+`izuatagawa;伊豆熱川;いずあたがわ;Izu-Atagawa;伊豆热川|izuinatori;伊豆稲取;いずいなとり;Izu-Inatori;伊豆稻取|kawazu;河津;かわづ;Kawazu;河津|`+
+`izukyushimoda;伊豆急下田;いずきゅうしもだ;Izukyu-Shimoda;伊豆急下田|shuzenji;修善寺;しゅぜんじ;Shuzenji;修善寺|`+
+`otsuki;大月;おおつき;Otsuki;大月|enzan;塩山;えんざん;Enzan;盐山|isawaonsen;石和温泉;いさわおんせん;Isawa-Onsen;石和温泉|kofu;甲府;こうふ;Kofu;甲府|`+
+`ryuo;竜王;りゅうおう;Ryuo;龙王|nirasaki;韮崎;にらさき;Nirasaki;韭崎|kobuchizawa;小淵沢;こぶちざわ;Kobuchizawa;小渊泽|chino;茅野;ちの;Chino;茅野|`+
+`kamisuwa;上諏訪;かみすわ;Kami-Suwa;上诹访|shiojiri;塩尻;しおじり;Shiojiri;盐尻|matsumoto;松本;まつもと;Matsumoto;松本|hotaka;穂高;ほたか;Hotaka;穗高|`+
+`shinanoomachi;信濃大町;しなのおおまち;Shinano-Omachi;信浓大町|hakuba;白馬;はくば;Hakuba;白马|minamiotari;南小谷;みなみおたり;Minami-Otari;南小谷|`+
+`kawaguchiko;河口湖;かわぐちこ;Kawaguchiko;河口湖|fujisan;富士山;ふじさん;Mt. Fuji;富士山|fujikyuhighland;富士急ハイランド;ふじきゅうはいらんど;Fuji-Q Highland;富士急乐园|`+
+`tsurubunkadaigakumae;都留文科大学前;つるぶんかだいがくまえ;Tsurubunkadaigakumae;都留文科大学前|`+
+`kinugawaonsen;鬼怒川温泉;きぬがわおんせん;Kinugawa-Onsen;鬼怒川温泉|tobunikko;東武日光;とうぶにっこう;Tobu-Nikko;东武日光|shinfujiwara;新藤原;しんふじわら;Shin-Fujiwara;新藤原|`+
+`shinkiba;新木場;しんきば;Shin-Kiba;新木场|ebina;海老名;えびな;Ebina;海老名|shonandai;湘南台;しょうなんだい;Shonandai;湘南台|`+
+`honatsugi;本厚木;ほんあつぎ;Hon-Atsugi;本厚木|isehara;伊勢原;いせはら;Isehara;伊势原|karakida;唐木田;からきだ;Karakida;唐木田|`+
+`yoyogiuehara;代々木上原;よよぎうえはら;Yoyogi-Uehara;代代木上原|toyokatsutadai;東葉勝田台;とうようかつただい;Toyo-Katsutadai;东叶胜田台|`+
+`manzakazawaguchi;万座・鹿沢口;まんざ・かざわぐち;Manza-Kazawaguchi;万座・鹿泽口|naganoharakusatsuguchi;長野原草津口;ながのはらくさつぐち;Naganohara-Kusatsuguchi;长野原草津口|`+
+`minakami;水上;みなかみ;Minakami;水上|maebashi;前橋;まえばし;Maebashi;前桥|shinmaebashi;新前橋;しんまえばし;Shin-Maebashi;新前桥`)
+ .split('|').forEach(p=>{ const [k,ja,hi,en,zh]=p.split(';'); ST_FB[k]=[ja,en]; if(!YOMI[ja]) YOMI[ja]=hi; ZH_FB[ja]=zh; });
+const minH = n => ([1,3,4,6,8,0].includes(n%10) ? 'ぷん' : 'ふん');
+
+/* ================= 状態 ================= */
+const G = {
+ titleById:new Map(), en:new Map(), zh:new Map(), kana:new Map(),
+ rails:null, target:null, comps:[], lineTitles:[], our:'', geo:null,
+ stops:[], rt:new Map(), rtOk:false, op:null,
+ area:null, cityCode:'', areaInfo:'', wx:null, alerts:[], test:null,
+ board:{up:null,down:null}, dbg:{up:[],down:[]}, status:{odpt:'-',jma:'-',area:'-'}, serviceKey:'', demoBase:0
+};
+
+/* 駅名を4言語で */
+function nameL(title, L){
+ const t = norm(title);
+ if(L==='ja') return title;
+ if(L==='hira'){ const y = YOMI[t] || (G.kana.get(t)&&kata2hira(G.kana.get(t))); return y || applyDict(title); }
+ if(L==='en'){ const e=G.en.get(t); if(e) return e; const y=YOMI[t]; return y ? romaji(y) : title; }
+ if(L==='zh'){ const z=G.zh.get(t); return z || ZH_FB[t] || toSimp(title); }
+ return title;
+}
+function setTitle(id, tt){
+ if(!id||!tt) return; const ja=tt.ja||tt['ja-Jpan']; if(!ja) return;
+ G.titleById.set(id, ja); const k=norm(ja);
+ if(tt.en && !G.en.has(k)) G.en.set(k, tt.en);
+ if(tt['zh-Hans'] && !G.zh.has(k)) G.zh.set(k, tt['zh-Hans']);
+ if(tt['ja-Hrkt'] && !G.kana.has(k)) G.kana.set(k, tt['ja-Hrkt']);
+}
+function titleOf(id){
+ const t=G.titleById.get(id); if(t) return t; if(!id) return '';
+ const seg=id.split('.').pop(); const fb=ST_FB[seg.toLowerCase().replace(/[^a-z]/g,'')];
+ if(fb){ const k=norm(fb[0]); if(!G.en.has(k)) G.en.set(k, fb[1]); return fb[0]; }
+ return seg;
+}
+function parseNum(num){ const m=String(num||'').match(/^(\d+)([A-Z]*)$/); return m ? {n:+m[1], suf:m[2]} : {n:NaN, suf:''}; }
+function ourBetween(a, b){
+ const t=G.lineTitles.length?G.lineTitles:LINES[S.line].stations.map(norm);
+ const i=t.indexOf(G.our), ia=t.indexOf(a), ib=t.indexOf(b);
+ return i>=0 && ia>=0 && ib>=0 && i>=Math.min(ia,ib) && i<=Math.max(ia,ib);
+}
+/* 種別の読み替え（表示中の路線だけに適用） */
+function typeKey(x){
+ const k=(x.type||'').split('.').pop(); const {n,suf}=parseNum(x.num); const ln=S.line;
+ const inR=(a,b)=>n>=a&&n<=b;
+ if(ln==='keihin' && ((x.dir==='up'&&ourBetween('田端','大宮')) || (x.dir==='down'&&ourBetween('田町','大船')))) return 'LocalKaku';
+ if(ln==='yokosuka' && suf==='Y' && (inR(2500,2599)||inR(4500,4599))) return 'Local';
+ if(ln==='tokaido' && suf==='Y' && inR(2800,2899) && n%2===1) return 'Local';
+ if(ln==='saikyo' && suf==='Y'){
+  if(inR(2500,2599)) return 'Local';
+  if(inR(2800,2899) && n%2===0) return 'Local';
+  if(inR(4500,4599)) return n%2===0 ? 'Rapid' : 'Local';
+ }
+ if(ln==='chuo' && k==='Rapid' && n%2===1 && ourBetween('三鷹','高尾')) return 'LocalKaku';
+ if(k==='Local' && ['keihin','chuosobu','nambu','yokohama','saikyo','jobanlocal'].includes(ln)) return 'LocalKaku';
+ return k;
+}
+function typeL(x, L){ const k=typeKey(x); const t=TYPES[k]; return t ? t[LANGS.indexOf(L)] : k; }
+/* 行先の読み替え・文字色 */
+const VIA={shinjuku:['新宿経由','しんじゅくけいゆ','via Shinjuku','经由新宿'], sotetsu:['相鉄線','そうてつせん','Sotetsu Line','相铁线'], shonan:['湘南新宿\nライン','しょうなんしんじゅく\nらいん','Shonan-Shinjuku\nLine','湘南新宿\n线'], rinkai:['りんかい線','りんかいせん','Rinkai Line','临海线']};
+const isPortrait = () => matchMedia('(orientation: portrait)').matches;
+function destItems(x, L){
+ const r=destItems0(x,L);
+ if(S.line==='saikyo' && parseNum(x.num).suf==='Y') r.unshift(VIA.shonan[LANGS.indexOf(L)]);
+ return r;
+}
+function destItems0(x, L){
+ const li=LANGS.indexOf(L); const name=nameL(x.destTitle,L); const d=norm(x.destTitle); const {n,suf}=parseNum(x.num); const ln=S.line;
+ if((ln==='tokaido'||ln==='yokosuka') && suf==='Y' && n%2===0 && d!=='新宿' && d!=='品川'){
+  const v=VIA.shinjuku[li];
+  if(isPortrait()) return [v, name];
+  return [L==='en' ? `${name} via Shinjuku` : `${v} ${name}`];
+ }
+ if((ln==='yokosuka'||ln==='saikyo') && d==='海老名') return [VIA.sotetsu[li], name];
+ if(ln==='saikyo' && d==='新木場') return [VIA.rinkai[li], name];
+ return [name];
+}
+function destColor(x){
+ const {n,suf}=parseNum(x.num); const d=norm(x.destTitle); const ln=S.line;
+ const GR='#3be070', RD='#ff3b30', WH='#f4f4f4';
+ if(ln==='tokaido'){ if(suf==='E') return WH; if((suf==='M'||suf==='Y') && n%2===0) return GR; }
+ if(ln==='yokosuka'){ if(suf==='M' && n>=2000 && n<=2099) return RD; if(suf==='S') return WH; if(suf==='Y' && n%2===0) return GR; }
+ if(ln==='saikyo'){ if(d==='成田空港') return RD; if(suf==='Y') return GR; }
+ if(ln==='jobanrapid' && ['上野','取手','我孫子','松戸'].includes(d)) return GR;
+ return '';
+}
+
+/* ================= 時刻 ================= */
+const HOLIDAYS = new Set(('2026-01-01 2026-01-12 2026-02-11 2026-02-23 2026-03-20 2026-04-29 2026-05-03 2026-05-04 2026-05-05 2026-05-06 '+
+ '2026-07-20 2026-08-11 2026-09-21 2026-09-22 2026-09-23 2026-10-12 2026-11-03 2026-11-23 '+
+ '2027-01-01 2027-01-11 2027-02-11 2027-02-23 2027-03-21 2027-03-22 2027-04-29 2027-05-03 2027-05-04 2027-05-05 '+
+ '2027-07-19 2027-08-11 2027-09-20 2027-09-23 2027-10-11 2027-11-03 2027-11-23').split(' '));
+function jst(){ const d=new Date(Date.now()+9*3600e3); return {y:d.getUTCFullYear(),m:d.getUTCMonth()+1,d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),s:d.getUTCSeconds()}; }
+function serviceNow(){
+ const p=jst(); let sec=p.h*3600+p.mi*60+p.s; let dt=new Date(Date.UTC(p.y,p.m-1,p.d));
+ if(p.h<3){ sec+=86400; dt=new Date(dt.getTime()-86400e3); }
+ const key=dt.toISOString().slice(0,10); const md=key.slice(5);
+ const dow=dt.getUTCDay();
+ const holiday = dow===0||dow===6||HOLIDAYS.has(key)||['12-30','12-31','01-01','01-02','01-03'].includes(md);
+ return {sec, key, holiday, hour:p.h};
+}
+function toSec(t){ if(!t) return null; const [h,m]=t.split(':').map(Number); let s=h*3600+m*60; if(h<3) s+=86400; return s; }
+const pad = n => String(n).padStart(2,'0');
+function hhmm(sec){ sec=((Math.floor(sec)%86400)+86400)%86400; return `${Math.floor(sec/3600)}:${pad(Math.floor(sec%3600/60))}`; }
+function calOK(cal, holiday){
+ if(!cal) return true; const c=cal.toLowerCase();
+ if(c.includes('weekday')) return !holiday;
+ if(c.includes('holiday')||c.includes('saturday')||c.includes('sunday')) return holiday;
+ return false;
+}
+function inWindow(hour){
+ const w=[[S.w1s,S.w1e],[S.w2s,S.w2e]].filter(([a,b])=>a!==''&&b!==''&&a!=null&&b!=null).map(([a,b])=>[+a,+b]);
+ return w.some(([a,b])=> a<=b ? (hour>=a&&hour<b) : (hour>=a||hour<b));
+}
+
+/* ================= 通信 ================= */
+async function odpt(type, params){
+ const q = Object.entries({...params,'acl:consumerKey':S.token}).map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
+ const r = await fetch(`${API}${type}?${q}`);
+ if(!r.ok) throw new Error(`${type} ${r.status}`);
+ return r.json();
+}
+function viaProxy(url){ const p=(S.proxy||'').trim(); if(!p) return url; return p.includes('{url}') ? p.replace('{url}',encodeURIComponent(url)) : p+encodeURIComponent(url); }
+async function jmaText(url){ const r=await fetch(viaProxy(url),{cache:'no-cache'}); if(!r.ok) throw new Error('JMA '+r.status); return r.text(); }
+async function jmaJSON(url){ return JSON.parse(await jmaText(url)); }
+function setStatus(k,v){ G.status[k]=v; $('#status').textContent=`列車データ: ${G.status.odpt}　気象庁: ${G.status.jma}　地域: ${G.status.area}`; }
+
+/* ================= ODPT 読み込み ================= */
+const railTitle = r => (r['odpt:railwayTitle']&&r['odpt:railwayTitle'].ja) || r['dc:title'] || '';
+function findRail(ids, kw, must){
+ if(!G.rails) return null;
+ const byId = G.rails.find(r=>ids.includes(r['owl:sameAs'])); if(byId) return byId;
+ const cand = G.rails.filter(r=>{ const t=railTitle(r); return kw.some(k=>t.includes(k)) && !t.includes('支線'); });
+ const score = r => (r['odpt:stationOrder']||[]).filter(o=>must.includes(norm(titleOf(o['odpt:station'])))).length;
+ cand.sort((a,b)=>score(b)-score(a));
+ return cand[0]||null;
+}
+async function setupODPT(){
+ const L = LINES[S.line];
+ try{
+  G.rails = await odpt('odpt:Railway',{'odpt:operator':OP});
+  for(const r of G.rails) for(const o of (r['odpt:stationOrder']||[])) setTitle(o['odpt:station'], o['odpt:stationTitle']);
+ }catch(e){ G.rails=null; console.warn(e); }
+ await loadStationDict();
+ const must=L.stations.map(norm);
+ const tgt = findRail(L.ids, L.kw, must);
+ G.target = tgt ? tgt['owl:sameAs'] : L.ids[0];
+ G.comps = L.comps.map(c=>{ const r=findRail(c.ids,c.kw,c.at.map(norm)); return {id: r?r['owl:sameAs']:c.ids[0], at:c.at.map(norm)}; }).filter(c=>c.id!==G.target);
+ // 駅の並び（方向判定用）
+ let order = tgt ? (tgt['odpt:stationOrder']||[]).slice().sort((a,b)=>(a['odpt:index']||0)-(b['odpt:index']||0)).map(o=>norm(titleOf(o['odpt:station']))) : [];
+ if(order.length<2 || !order.includes(must[0]) || !order.includes(must[must.length-1])) order = must.slice();
+ if(order.indexOf(must[0]) > order.indexOf(must[must.length-1])) order.reverse();
+ { const ex=LINES[S.line]; const sp=t=>(t||'').split(' ').filter(Boolean).map(norm).filter(x=>!order.includes(x));
+   G.lineTitles = [...sp(ex.outUp).reverse(), ...order, ...sp(ex.outDown)]; }
+ G.passing = (G.rails||[]).filter(r=>(r['odpt:stationOrder']||[]).some(o=>norm(titleOf(o['odpt:station']))===norm(S.station||L.stations[0]))).map(r=>railTitle(r)+'（'+r['owl:sameAs'].split('.').pop()+'）');
+ G.our = norm(S.station) || must[0];
+ if(!order.includes(G.our)) G.our = must[0];
+ await loadStationInfo();
+ if(!G.geo && G.geoBy && G.geoBy.get(G.our)) G.geo=G.geoBy.get(G.our); // 路線データに駅がない場合は駅名で探す
+ await loadTimetables();
+}
+/* 行先の駅名：JR東日本＋直通先の会社の駅一覧をODPTから取得し、30日間ブラウザに保存 */
+const STATION_OPS = ['odpt.Operator:JR-East','odpt.Operator:TokyoMetro','odpt.Operator:Odakyu','odpt.Operator:Sotetsu',
+ 'odpt.Operator:TWR','odpt.Operator:Tobu','odpt.Operator:Tokyu'];
+const ST_CACHE = 'odptLedBoard.stations.v1';
+async function loadStationDict(force){
+ let c=null;
+ if(!force){ try{ c=JSON.parse(localStorage.getItem(ST_CACHE)||'null'); }catch(e){} }
+ const fresh = c && c.v===2 && Date.now()-c.t < 30*864e5;
+ if(!fresh){
+  const list=[], ops=[];
+  for(const op of STATION_OPS){
+   try{
+    const r=await odpt('odpt:Station',{'odpt:operator':op}); ops.push(op);
+    for(const st of r){ const tt=st['odpt:stationTitle']||{};
+     list.push([st['owl:sameAs'], tt.ja||st['dc:title']||'', tt.en||'', tt['zh-Hans']||'', tt['ja-Hrkt']||'', st['geo:lat']||0, st['geo:long']||0]); }
+   }catch(e){ console.warn(op, e); }
+  }
+  c={v:2, t:Date.now(), ops, list};
+  if(ops.includes(OP)){ try{ localStorage.setItem(ST_CACHE, JSON.stringify(c)); }catch(e){ console.warn('駅名を保存できません', e); } }
+ }
+ G.geoBy=new Map();
+ for(const [id,ja,en,zh,kana,lat,lon] of c.list){
+  if(ja) setTitle(id,{ja,en,'zh-Hans':zh,'ja-Hrkt':kana});
+  if(lat && ja && id.startsWith('odpt.Station:JR-East.')){ const k=norm(ja); if(!G.geoBy.has(k)) G.geoBy.set(k,{lat,lon}); }
+ }
+ G.stOps=c.ops||[]; G.stCount=c.list.length;
+}
+async function loadStationInfo(){
+ try{
+  const st = await odpt('odpt:Station',{'odpt:operator':OP,'odpt:railway':G.target});
+  for(const s of st){
+   setTitle(s['owl:sameAs'], s['odpt:stationTitle']||{ja:s['dc:title']});
+   const t=norm((s['odpt:stationTitle']&&s['odpt:stationTitle'].ja)||s['dc:title']);
+   if(t===G.our && s['geo:lat']) G.geo={lat:s['geo:lat'],lon:s['geo:long']};
+  }
+ }catch(e){ console.warn(e); }
+}
+/* ODPTは1回の応答件数に上限があり、京浜東北線のように本数が多い路線は全日・両方向を一度に取ると
+   一部の列車が欠ける。そこで「今日のダイヤ（平日/土休日）」×「方向」に分けて取得する。 */
+const TT_LIMIT = 1000;
+async function fetchTimetable(railId){
+ const sv=serviceNow();
+ const rail=(G.rails||[]).find(x=>x['owl:sameAs']===railId)||{};
+ const dirs=[rail['odpt:ascendingRailDirection'], rail['odpt:descendingRailDirection']].filter(Boolean);
+ const cals = sv.holiday ? ['odpt.Calendar:SaturdayHoliday','odpt.Calendar:Holiday','odpt.Calendar:Saturday'] : ['odpt.Calendar:Weekday'];
+ const base={'odpt:operator':OP,'odpt:railway':railId};
+ const get=async extra=>{
+  const parts = dirs.length===2 ? dirs.map(d=>({...extra,'odpt:railDirection':d})) : [extra];
+  let out=[];
+  for(const q of parts){ const x=await odpt('odpt:TrainTimetable',{...base,...q}); if(x.length>=TT_LIMIT) G.ttFull=true; out=out.concat(x); }
+  return out;
+ };
+ for(const cal of cals){
+  const x=await get({'odpt:calendar':cal});
+  if(x.length){ G.ttInfo.push(`${railId.split('.').pop()}: ${x.length}本（${cal.split(':').pop()}${dirs.length===2?'・方向別':''}）`); return x; }
+ }
+ const x=await get({}); // ダイヤ名で取れない場合は全ダイヤ
+ G.ttInfo.push(`${railId.split('.').pop()}: ${x.length}本（全ダイヤ${dirs.length===2?'・方向別':''}）`);
+ return x;
+}
+async function loadTimetables(){
+ G.ttInfo=[]; G.ttFull=false; G.ttRec=new Map();
+ const sv = serviceNow(); G.serviceKey = sv.key;
+ const stops=[]; const seen=new Set(); let ok=false;
+ const rails=[{id:G.target,at:null},...G.comps];
+ for(const r of rails){
+  if(r.at && !r.at.includes(G.our)){ G.ttInfo.push(`${r.id.split('.').pop()}: この駅は対象外`); continue; }
+  try{
+   const tt = await fetchTimetable(r.id); ok=true;
+   for(const t of tt){
+    const objs=t['odpt:trainTimetableObject']||[];
+    const titles=objs.map(o=>norm(titleOf(o['odpt:departureStation']||o['odpt:arrivalStation'])));
+    { const tid=t['owl:sameAs']; if(tid) G.ttRec.set(tid,{num:t['odpt:trainNumber'], last:titles[titles.length-1], next:t['odpt:nextTrainTimetable']||[]}); }
+    const idx=titles.indexOf(G.our); if(idx<0||idx===objs.length-1) continue;
+    const oi=G.lineTitles.indexOf(G.our); let dir=null;
+    const ni=G.lineTitles.indexOf(titles[idx+1]);
+    if(ni>=0&&ni!==oi) dir = ni>oi?'down':'up';
+    else if(idx>0){ const pi=G.lineTitles.indexOf(titles[idx-1]); if(pi>=0&&pi!==oi) dir = pi<oi?'down':'up'; }
+    if(!dir) continue;
+    const o=objs[idx]; const sec=toSec(o['odpt:arrivalTime']||o['odpt:departureTime']); if(sec==null) continue;
+    const dsec=toSec(o['odpt:departureTime']||o['odpt:arrivalTime']);
+    const num=t['odpt:trainNumber']; const cal=t['odpt:calendar']||'';
+    const key=num+'|'+dir+'|'+cal; if(seen.has(key)) continue; seen.add(key);
+    const dests=t['odpt:destinationStation']||[];
+    stops.push({num, dir, sec, dsec, cal, tid:t['owl:sameAs']||'', first:idx===0, type:t['odpt:trainType'], next:(t['odpt:nextTrainTimetable']||[]).join(','), destId:dests[0]||'', destTitle: dests.length?titleOf(dests[0]):titles[titles.length-1]});
+   }
+  }catch(e){ console.warn(e); }
+ }
+ G.stops=stops;
+ G.prevOf=new Map(); for(const rec of G.ttRec.values()) for(const nid of rec.next) G.prevOf.set(nid, rec);
+ setStatus('odpt', ok ? `時刻表 ${stops.length}本${G.ttFull?'（※取得上限に達した区分あり）':''}` : '時刻表を取得できません');
+}
+async function refreshRT(){
+ if(S.demo||!S.token) return;
+ const map=new Map(); let ok=false;
+ for(const id of [G.target,...G.comps.map(c=>c.id)]){
+  try{
+   const tr=await odpt('odpt:Train',{'odpt:operator':OP,'odpt:railway':id}); ok=true;
+   for(const t of tr){
+    const dd=t['odpt:destinationStation']; const d0=Array.isArray(dd)?dd[0]:dd;
+    map.set(t['odpt:trainNumber'], {destT: d0?titleOf(d0):'', type:t['odpt:trainType']||'', rdir:t['odpt:railDirection']||'', delay:+t['odpt:delay']||0,
+     fromT:norm(titleOf(t['odpt:fromStation'])), toT:t['odpt:toStation']?norm(titleOf(t['odpt:toStation'])):''});
+   }
+  }catch(e){ console.warn(e); }
+ }
+ if(ok){ G.rt=map; G.rtOk=true; const p=jst(); setStatus('odpt',`位置 ${pad(p.h)}:${pad(p.mi)}:${pad(p.s)} 更新（${map.size}本）`); }
+ else setStatus('odpt','列車位置を取得できません');
+ computeBoards();
+}
+
+/* ================= 運行情報 ================= */
+const CAUSES=[['異音の確認','いおんの かくにん','checking an unusual noise','确认异响'],['車両の確認','しゃりょうの かくにん','checking a train','车辆确认'],
+ ['車両の点検','しゃりょうの てんけん','a train inspection','车辆检查'],['線路の確認','せんろの かくにん','checking the tracks','确认线路'],
+ ['線路の点検','せんろの てんけん','a track inspection','线路检查'],['踏切の確認','ふみきりの かくにん','checking a level crossing','确认道口'],
+ ['設備点検','せつびの てんけん','an equipment inspection','设备检查'],['設備の点検','せつびの てんけん','an equipment inspection','设备检查'],
+ ['落雷','らくらい','lightning','雷击'],['お客様と列車','おきゃくさまと れっしゃの しょうとつ','a collision between a passenger and a train','乘客与列车接触'],
+ ['人身事故','じんしんじこ','a person being hit by a train','人身事故'],['車両点検','しゃりょうてんけん','a train inspection','车辆检查'],
+ ['車両故障','しゃりょうこしょう','a train malfunction','车辆故障'],['線路点検','せんろてんけん','a track inspection','线路检查'],
+ ['信号','しんごうの とらぶる','a signal problem','信号故障'],['線路内','せんろないへの たちいり','a person on the tracks','有人进入轨道'],
+ ['踏切','ふみきりの あんぜんかくにん','a level crossing check','道口安全确认'],['急病','きゅうびょうにんの きゅうご','a sick passenger','救护急病乘客'],
+ ['強風','きょうふう','strong winds','强风'],['雨量','うりょうきせい','rainfall restrictions','雨量管制'],['大雨','おおあめ','heavy rain','暴雨'],
+ ['大雪','おおゆき','heavy snow','大雪'],['降雪','こうせつ','snowfall','降雪'],['地震','じしん','an earthquake','地震'],
+ ['架線','かせんの とらぶる','an overhead wire problem','接触网故障'],['停電','ていでん','a power outage','停电'],['倒木','とうぼく','a fallen tree','树木倒伏'],
+ ['混雑','こんざつ','congestion','拥挤'],['異音','いおん','an unusual noise','异响'],['動物','どうぶつとの しょうとつ','an animal collision','与动物相撞'],
+ ['ドア','どあの てんけん','a door inspection','车门检查'],['火災','かさい','a fire','火灾'],['工事','こうじ','construction work','施工'],
+ ['安全確認','あんぜんかくにん','a safety check','安全确认'],['点検','てんけん','an inspection','检查']];
+const STATES=[['再開','うんてんを さいかいしました','service has resumed','已恢复运行'],['見合わせ','うんてんを みあわせています','service is suspended','暂停运行'],
+ ['直通運転','ちょくつう うんてんを ちゅうししています','through service is suspended','直通运行已暂停'],['運休','いちぶの れっしゃが うんきゅうしています','some trains are cancelled','部分列车停运'],
+ ['遅れ','おくれが でています','trains are delayed','列车出现延误'],['遅延','おくれが でています','trains are delayed','列车出现延误'],
+ ['ダイヤが乱れ','だいやが みだれています','the schedule is disrupted','列车时刻混乱'],['平常','へいじょうどおり うんてんしています','trains are running normally','正常运行']];
+function opMessage(ja, en){
+ const L=LINES[S.line];
+ const cause=[...CAUSES].sort((a,b)=>b[0].length-a[0].length).find(c=>ja.includes(c[0]));
+ { const cm=ja.match(/、([^、。]+?)(?:のため|により|で)、/); G.causeUnk = (cm&&!cause) ? cm[1] : ''; }
+ const st=STATES.find(s=>ja.includes(s[0]));
+ if(!st) return {ja, hira:`${L.hira}の うんこうじょうほうが あります`, en: en||`Service information for the ${L.en}.`, zh:`${L.zh}运行信息`};
+ const normal = st[0]==='平常';
+ const enT = `${L.en}: ${!normal&&cause?`Due to ${cause[2]}, `:''}${st[2]}.`;
+ return {
+  ja,
+  hira: normal ? 'へいじょううんてん' : `${L.hira}は、${!normal&&cause?cause[1]+'のため、':''}${st[1]}`,
+  en: enT.replace(/: (.)/,(m,c)=>': '+c.toUpperCase()),
+  zh:`${L.zh}${!normal&&cause?'受'+cause[3]+'影响，':''}${st[3]}。`
+ };
+}
+/* ---- 運行情報の翻訳：ひらがな＝形態素解析(kuromoji)＋駅名辞書、英語・中国語＝無料の翻訳サービス ---- */
+const TR_KEY='odptLedBoard.tr.v1', OPC_KEY='odptLedBoard.op.v1';
+let kuroP=null;
+function loadKuromoji(){
+ if(kuroP) return kuroP;
+ kuroP=new Promise((res,rej)=>{
+  const sc=document.createElement('script'); sc.src='https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';
+  sc.onload=()=>{ try{ kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build((e,t)=>e?rej(e):res(t)); }catch(e){ rej(e); } };
+  sc.onerror=()=>rej(new Error('kuromoji')); document.head.appendChild(sc);
+ });
+ kuroP.catch(()=>{ kuroP=null; });
+ return kuroP;
+}
+let DK=null;
+function dictRegex(){
+ if(DK) return DK;
+ const m=new Map(Object.entries(YOMI)); for(const L of Object.values(LINES)) m.set(L.ja, L.hira.replace(/ /g,'')); for(const [k,v] of userDict()) m.set(k,v);
+ const keys=[...m.keys()].filter(Boolean).sort((a,b)=>b.length-a.length);
+ DK={m, re:new RegExp(keys.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g')}; return DK;
+}
+function hiraPiece(tk, str, lead){
+ if(!str) return ''; let r='', prev=null;
+ for(const t of tk.tokenize(str)){
+  const sf=t.surface_form; let w;
+  if(sf==='分' && prev && /^[0-9０-９]+$/.test(prev.surface_form)) w=minH(parseInt(z2h(prev.surface_form),10));
+  else if(t.reading && t.reading!=='*') w=kata2hira(t.reading); else w=sf;
+  const content=['名詞','動詞','形容詞','副詞','接続詞','連体詞','感動詞'].includes(t.pos) && !['接尾','非自立','数'].includes(t.pos_detail_1);
+  const cur=r||(lead?'x':'');
+  if(content && cur && !/[\s（(「]$/.test(cur)) r+=' ';
+  r+=w; prev=t;
+ }
+ return r;
+}
+function toHiraText(tk, text){
+ const {m,re}=dictRegex(); let out='', last=0, mm; re.lastIndex=0;
+ const lead=()=>!!out && !/[\s（(「]$/.test(out);
+ while((mm=re.exec(text))){
+  out+=hiraPiece(tk, text.slice(last,mm.index), lead());
+  out+=(lead()?' ':'')+m.get(mm[0]); last=mm.index+mm[0].length;
+ }
+ out+=hiraPiece(tk, text.slice(last), lead());
+ return out.replace(/ +/g,' ').trim();
+}
+async function mt(text, lang){
+ const sents=text.split(/(?<=。)/).filter(Boolean); const chunks=[]; let cur='';
+ for(const s of sents){ if(cur && (cur+s).length>350){ chunks.push(cur); cur=s; } else cur+=s; } if(cur) chunks.push(cur);
+ const dec=t=>{ const e=document.createElement('textarea'); e.innerHTML=t; return e.value; };
+ const outs=[];
+ for(const c of chunks){
+  const r=await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=ja|${lang}`);
+  if(!r.ok) throw new Error('mt '+r.status);
+  const j=await r.json(); const t=j&&j.responseData&&j.responseData.translatedText;
+  if(!t || +j.responseStatus!==200 || /MYMEMORY WARNING|INVALID/i.test(t)) throw new Error('mt bad');
+  outs.push(dec(t));
+ }
+ return outs.join(lang==='en'?' ':'');
+}
+async function translateOp(ja){
+ let c={}; try{ c=JSON.parse(localStorage.getItem(TR_KEY)||'{}'); }catch(e){}
+ if(c[ja]){ G.trStatus='保存済みの訳を使用'; return c[ja]; }
+ const [h,e,z]=await Promise.allSettled([loadKuromoji().then(tk=>toHiraText(tk,ja)), mt(ja,'en'), mt(ja,'zh-CN')]);
+ const r={}; if(h.status==='fulfilled') r.hira=h.value; if(e.status==='fulfilled') r.en=e.value; if(z.status==='fulfilled') r.zh=z.value;
+ const st=x=>x.status==='fulfilled'?'OK':'失敗';
+ G.trStatus=`ひらがな${st(h)}／英語${st(e)}／中国語${st(z)}`;
+ if(r.hira&&r.en&&r.zh){ c[ja]=r; const ks=Object.keys(c); while(ks.length>20) delete c[ks.shift()]; try{ localStorage.setItem(TR_KEY, JSON.stringify(c)); }catch(e2){} }
+ return r;
+}
+function applyOp(msg){
+ G.op=msg; opTicker.set(msg);
+ try{ if(!S.demo) localStorage.setItem(OPC_KEY, JSON.stringify({line:S.line, op:msg})); }catch(e){}
+}
+async function refreshInfo(){
+ const L=LINES[S.line];
+ if(S.demo){ G.op = opMessage(`${L.ja}は、平常通り運転しています。`); opTicker.set(G.op); return; }
+ if(!S.token) return;
+ let items=[], fetched=false;
+ for(const op of [OP,'odpt.Operator:jre-is']){
+  try{ const d=await odpt('odpt:TrainInformation',{'odpt:operator':op}); fetched=true; items=items.concat(d); }catch(e){}
+ }
+ const suffix = (G.target||'').split('.').pop();
+ const lineKw = L.kw;
+ const hit = items.filter(it=>{
+  const r=it['odpt:railway']||''; const tx=((it['odpt:trainInformationText']||{}).ja)||'';
+  return r===G.target || (suffix && r.endsWith('.'+suffix)) || (!r && lineKw.some(k=>tx.startsWith(k)));
+ });
+ let ja='';
+ if(hit.length){ const it=hit[0]; const tx=it['odpt:trainInformationText']||{}; const stt=it['odpt:trainInformationStatus']||{}; ja=tx.ja||stt.ja||'平常運転'; }
+ else if(fetched){ ja=`${L.ja}は、平常通り運転しています。`; }
+ else { applyOp({ja:'運行情報を取得できません',hira:'うんこうじょうほうを しゅとく できません',en:'Service information unavailable',zh:'无法获取运行信息'}); return; }
+ const isNormal=/平常|通常通り/.test(ja) && !/見合わせ|遅れ|遅延|運休|乱れ|中止|再開|影響/.test(ja);
+ if(isNormal){ G.opJa=ja; G.opFull=true; applyOp(opMessage(ja)); return; }
+ if(ja===G.opJa && G.opFull) return;
+ if(G.opBusy) return; G.opBusy=true;
+ try{
+  if(!G.op) opTicker.set({ja}); // 取得済みの情報がなければ日本語だけ先に出す（あれば、訳が済むまでそれを流し続ける）
+  const tr=await translateOp(ja);
+  G.opJa=ja; G.opFull=!!(tr.hira&&tr.en&&tr.zh); applyOp({ja, ...tr});
+ } finally { G.opBusy=false; }
+}
+
+/* ================= デモ ================= */
+const DEMO_PAT = {
+ mix:{up:[2,31,38,46,53], down:[27,34,41,49], delay:{U1:240,D0:180}},
+ A:{up:[2,31,38,46,53], down:[3,30,37,45,52], delay:{U1:240,D1:180}},
+ B:{up:[27,34,41,49], down:[29,36,44,51], delay:{U0:300,D0:180}},
+ none:{up:[2,9,17,24,32], down:[4,12,19,27,35], delay:{U0:300,D1:60}},
+ T:{up:[2,9,17,24,32], down:[4,12,19,27,35], delay:{}}
+};
+const DEMO_TRAINS = {
+ tokaido:{up:[{num:'1830E'},{num:'2830Y',dest:'宇都宮'},{num:'860M'},{num:'2832Y',dest:'高崎'},{num:'1832E'}],
+          down:[{num:'1831E'},{num:'2831Y',dest:'小田原'},{num:'861M',dest:'沼津'},{num:'1833E',dest:'伊東'},{num:'1835E'}]},
+ yokosuka:{up:[{num:'1110S'},{num:'2512Y',dest:'大宮'},{num:'2510Y',dest:'新宿'},{num:'1112S'},{num:'1114S'}],
+          down:[{num:'1111S'},{num:'2007M',dest:'大船',type:'LimitedExpress'},{num:'1501K',dest:'海老名'},{num:'1113S'},{num:'1115S'}]},
+ saikyo:{up:[{num:'1501K',dest:'新木場'},{num:'1503K',dest:'海老名'},{num:'4502Y',dest:'大崎'},{num:'2502Y',dest:'新宿'},{num:'1505K'}],
+          down:[{num:'1500K'},{num:'4503Y',dest:'川越'},{num:'2001M',dest:'成田空港',type:'LimitedExpress'},{num:'1502K'},{num:'1504K'}]},
+ jobanrapid:{up:[{dest:'品川'},{dest:'上野'},{dest:'品川'},{dest:'上野'},{dest:'品川'}],
+          down:[{dest:'取手'},{dest:'我孫子'},{dest:'松戸'},{dest:'取手'},{dest:'我孫子'}]}
+};
+function setupDemo(){
+ const L=LINES[S.line]; G.lineTitles=L.stations.map(norm);
+ G.our = norm(S.station) || G.lineTitles[Math.floor(G.lineTitles.length/2)];
+ if(!G.lineTitles.includes(G.our)) G.our=G.lineTitles[Math.floor(G.lineTitles.length/2)];
+ const P = DEMO_PAT[S.demo] || DEMO_PAT.mix;
+ const base = Math.floor(serviceNow().sec/60)*60; G.demoBase=base;
+ const ty=L.demo, cars=L.cars||[10]; const n=G.lineTitles.length; const oi=G.lineTitles.indexOf(G.our);
+ G.stops=[]; G.rt=new Map();
+ const add=(dir,mins)=>mins.forEach((m,i)=>{
+  const key=(dir==='up'?'U':'D')+i; const sec=base+m*60;
+  const ov=((DEMO_TRAINS[S.line]||{})[dir]||[])[i]||{}; const num=ov.num||key;
+  G.stops.push({num,dir,sec,dsec:sec,cal:'',cars:cars[i%cars.length],
+   type:'odpt.TrainType:JR-East.'+(ov.type||ty[(i+(dir==='up'?0:1))%ty.length]),
+   destTitle: ov.dest || (dir==='up'?L.stations[0]:L.stations[n-1])});
+  const d=P.delay[key];
+  if(d){ // 上りは「一つ前の駅を発車」、下りは「2駅手前」の例
+   const fi = dir==='up' ? Math.min(oi+1,n-1) : Math.max(oi-2,0);
+   const toT = dir==='up' ? G.lineTitles[oi] : (G.lineTitles[fi+1]||'');
+   if(fi!==oi) G.rt.set(num,{delay:d,fromT:G.lineTitles[fi],toT,cars:cars[i%cars.length]}); }
+ });
+ add('up',P.up); add('down',P.down);
+ G.prevOf=new Map();
+ if(S.demo==='T'){ const x0=G.stops.filter(x=>x.dir==='up').sort((a,b)=>a.sec-b.sec)[0];
+  if(x0){ x0.first=true; x0.tid='demoT'; G.prevOf.set('demoT',{num:'PX9',last:G.our}); G.rt.set('PX9',{delay:540,fromT:G.lineTitles[Math.min(oi+1,n-1)],toT:G.our,destT:''}); } }
+ setStatus('odpt','デモモード（'+({mix:'上りA／下りB',A:'パターンA',B:'パターンB',none:'注意表示なし',T:'折り返し元が遅れ'}[S.demo]||'上りA／下りB')+'）');
+}
+
+/* ================= 掲示内容の計算 ================= */
+function computeBoards(){
+ const sv=serviceNow(); const now=sv.sec; const oi=G.lineTitles.indexOf(G.our);
+ for(const dir of ['up','down']){
+  let list = G.stops.filter(s=>s.dir===dir && calOK(s.cal, sv.holiday)).map(s=>{
+   const r=G.rt.get(s.num); const delay=r?r.delay:0; const dm=Math.floor(delay/60); const eff = dm>2 ? dm : 0;
+   let departed=false, atSt=false;
+   if(r){
+    const fi=G.lineTitles.indexOf(r.fromT); const ti=r.toT?G.lineTitles.indexOf(r.toT):-1;
+    if(fi>=0&&oi>=0){
+     if(dir==='down') departed = fi>oi || (fi===oi && !!r.toT && ti>oi);
+     else departed = fi<oi || (fi===oi && !!r.toT && ti>=0 && ti<oi);
+     atSt = fi===oi && !r.toT;
+    }
+   }
+   const rd=(r&&r.destT&&!/^[A-Za-z]/.test(r.destT)) ? r.destT : '';
+   // 走行中の行先が、この駅より手前、または当駅なら、その列車には乗れない（途中止まり・当駅止まり）
+   let noReach=false;
+   if(rd){ const di=G.lineTitles.indexOf(norm(rd)); if(di>=0&&oi>=0) noReach = dir==='down' ? di<=oi : di>=oi; }
+   let turn=false; // 前の列車が遅れて終着駅（この駅）に着く前で、この列車がそれに折り返しで充てられている
+   if(s.first && s.tid && G.prevOf){ const P=G.prevOf.get(s.tid);
+    if(P && norm(P.last)===G.our){ const pr=G.rt.get(P.num); if(pr && pr.delay>=S.turnMin*60 && !(pr.fromT===G.our && !pr.toT)) turn=true; } }
+   return {...s, ttDest:s.destTitle, destTitle: rd||s.destTitle, delay, dm:eff, pred:s.sec+eff*60, disp:(s.dsec!=null?s.dsec:s.sec)+eff*60, r, departed, atSt, turn, noReach};
+  });
+  G.dbg[dir]=list.filter(x=>x.pred>=now-1800 && x.pred<=now+5400).sort((a,b)=>a.pred-b.pred);
+  list=list.filter(x=>!x.departed && !x.noReach && (x.pred>=now-30 || (x.r && x.pred>=now-(x.atSt?300:600))));
+  if(S.walk>0) list=list.filter(x=>(x.disp!=null?x.disp:x.pred) >= now+S.walk*60); // 駅までの所要時間：見込み発車がこれより早い列車は出さない
+  list.sort((a,b)=>a.pred-b.pred);
+  const active=inWindow(sv.hour);
+  const b={list:list.slice(0,3), A:false, B:false, T:false, minB:0, active};
+  if(list[0] && list[0].turn) b.T=true;
+  if(active && list[0]){
+   const wait=list[0].pred-now;
+   if(wait>=S.gapB*60){ b.B=true; b.minB=Math.floor(wait/60); }
+   if(list[1] && (list[1].pred-list[0].pred)>=S.gapA*60) b.A=true;
+  }
+  G.board[dir]=b;
+ }
+ if(S.demo){
+  const left = Math.min(...['up','down'].map(d=>G.board[d].list.length));
+  if(left<2){ setupDemo(); computeBoards(); return; }
+ }
+ render();
+}
+
+/* ================= 表示 ================= */
+let langIdx=0; const phaseIdx={up:0,down:0};
+function phases(dir){ const b=G.board[dir]; if(!b) return ['normal']; const p=['normal']; if(b.T) p.push('T'); if(b.A) p.push('A'); if(b.A&&b.B) p.push('normal'); if(b.B) p.push('B'); return p; }
+function warnText(kind, L, m){
+ if(kind==='T') return {ja:'↑折り返しとなる列車が遅れています↑', hira:'↑おりかえしとなる れっしゃが おくれています↑',
+  en:'↑The train arriving for this return service is delayed↑', zh:'↑本次列车由晚点列车折返而来↑'}[L];
+ if(kind==='A') return {ja:'↑この電車が発車したあと　しばらくの間列車の間隔が開きます↑',
+  hira:'↑この でんしゃが はっしゃしたあと　しばらくの あいだ れっしゃの かんかくが あきます↑',
+  en:'↑After this train, there will be a long wait for the next train↑',
+  zh:'↑本次列车发车后，下一班列车将间隔较长时间↑'}[L];
+ return {ja:`${m}分以上　電車は到着しない予想です`, hira:`${m}${minH(m)}いじょう　でんしゃは とうちゃくしない よそうです`,
+  en:`No trains are expected for ${m} minutes or more`, zh:`预计${m}分钟以上没有列车到达`}[L];
+}
+function delayText(x, L){
+ const n=x.dm; return {ja:`遅れ\n${n}分`,hira:`おくれ\n${n}${minH(n)}`,en:`${n} min\nlate`,zh:`晚点\n${n}分钟`}[L];
+}
+function locItems(x, L){
+ if(!x.r || x.dm<1) return [];
+ const late={t:delayText(x,L), late:true};
+ if(x.r.fromT && x.r.toT && norm(x.r.toT)===G.our){ // 一つ前の駅を発車済み
+  const f=nameL(x.r.fromT,L);
+  return [{t:{ja:`${f}\n発車`,hira:`${f}\nはっしゃ`,en:`Left\n${f}`,zh:`${f}\n已发车`}[L]}, late];
+ }
+ const here={ja:'現在地',hira:'げんざいち',en:'Now at',zh:'现在位置'}[L];
+ return [{t: x.r.fromT ? `${here}\n${nameL(x.r.fromT,L)}` : here}, late];
+}
+function timeItems(x, L){
+ const sched=hhmm(x.dsec!=null?x.dsec:x.sec);
+ if(x.dm<1) return [sched];
+ const e=hhmm(x.disp);
+ return [sched, {ja:`${e}\n見込`,hira:`${e}\nみこみ`,en:`${e}\nExp.`,zh:`${e}\n预计`}[L]];
+}
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+/* 交互表示：sync=言語の表示時間を等分して順に、loc=④専用のゆっくりした切替 */
+const SUB=[]; G.syncStart=performance.now();
+function fitCell(cell){
+ if(!cell) return; cell.style.fontSize='';
+ const cw=cell.clientWidth, sw=cell.scrollWidth;
+ if(cw>0 && sw>cw+1){ const base=parseFloat(getComputedStyle(cell).fontSize); cell.style.fontSize=Math.max(base*0.5, base*cw/sw*0.96)+'px'; }
+}
+const langMs = () => Math.max(1, +S.sec[LANGS[langIdx]]||2)*1000;
+/* 1項目ごとに、その言語の秒数だけ表示（項目が少ない欄はくり返す） */
+function subIndex(s){
+ const k=Math.floor((performance.now()-G.syncStart)/langMs());
+ return Math.max(0,k) % s.items.length;
+}
+function setCell(el, t){
+ if(typeof t==='string' && t.includes('\n')) el.innerHTML='<span class="two">'+t.split('\n').map((l,i)=>`<span class="l${i}">${esc(l)}</span>`).join('')+'</span>';
+ else el.textContent=t;
+}
+/* 行先が欄に入りきらないとき、空白の位置（真ん中に近いところ）で2行に分ける */
+function wrapDest(s, t){
+ if(!s.cell.classList.contains('dest') || typeof t!=='string' || t.includes('\n') || !t.includes(' ')) return;
+ s.cell.style.fontSize='';
+ if(s.cell.scrollWidth<=s.cell.clientWidth+1) return;
+ const mid=t.length/2; let best=-1;
+ for(let i=0;i<t.length;i++) if(t[i]===' ' && (best<0 || Math.abs(i-mid)<Math.abs(best-mid))) best=i;
+ if(best>0) setCell(s.el, t.slice(0,best)+'\n'+t.slice(best+1));
+}
+function applySub(s, force){
+ const i=subIndex(s); if(!force && i===s.cur) return; s.cur=i;
+ const it=s.items[i]; setCell(s.el, it.t); wrapDest(s, it.t);
+ if(s.cell.classList.contains('loc')) s.cell.classList.toggle('late', !!it.late);
+ fitCell(s.cell);
+}
+function addSub(cell, items, mode){
+ const s={el:cell.firstChild, cell, items:items.map(t=>typeof t==='string'?{t}:t), mode, cur:-1};
+ applySub(s, true); if(s.items.length>1) SUB.push(s);
+}
+function trainRow(el, x, L){
+ el.className='row';
+ if(!x){ el.className='row empty'; el.innerHTML=''; return; }
+ const k=typeKey(x); const sty=TYPE_STYLE[k]||{c:'#f4f4f4'};
+ const tl=typeL(x,L); const arr=Array.isArray(tl)?tl:[tl];
+ const tspan = sty.bg ? `<span class="badge" style="background:${sty.bg}"></span>` : `<span style="color:${sty.c}"></span>`;
+ const dc=destColor(x);
+ el.innerHTML = `<div class="type">${tspan}</div><div class="time"><span></span></div>`+
+  `<div class="dest"${dc?` style="color:${dc}"`:''}><span></span></div><div class="loc"><span></span></div>`;
+ addSub(el.querySelector('.type'), arr, 'sync');
+ addSub(el.querySelector('.time'), timeItems(x,L), 'sync');
+ addSub(el.querySelector('.dest'), destItems(x,L), 'sync');
+ const li=locItems(x,L); if(li.length) addSub(el.querySelector('.loc'), li, 'loc');
+}
+function fitText(el){
+ el.removeAttribute('style'); const H=el.clientHeight; el.style.height=el.getBoundingClientRect().height+'px';
+ el.innerHTML=`<span>${esc(el.textContent)}</span>`; const sp=el.firstChild;
+ const w=sp.getBoundingClientRect().width;
+ const base=parseFloat(getComputedStyle(el).fontSize); const room=el.clientWidth-16;
+ if(!(room>0) || w<=room) return;
+ if(room/w >= 0.8){ el.style.fontSize=(base*room/w*0.97)+'px'; return; }
+ // 長い文は2行に折り返して表示
+ el.style.whiteSpace='normal'; el.style.lineHeight='1.1'; el.style.textAlign='center';
+ let f=base*0.88; el.style.fontSize=f+'px';
+ while(f>8 && sp.getBoundingClientRect().height > H-2){ f*=0.93; el.style.fontSize=f+'px'; }
+}
+/* 折り返しの注意：幅が足りないときだけ横に流す */
+function scrollWarn(el){
+ el.removeAttribute('style'); el.innerHTML=`<span style="white-space:nowrap">${esc(el.textContent)}</span>`; const sp=el.firstChild;
+ const over=sp.getBoundingClientRect().width-(el.clientWidth-16); if(over<=1) return;
+ const hold=700, ms=over/110*1000; G.extraMs=Math.max(G.extraMs||0, hold*2+ms);
+ el.style.justifyContent='flex-start'; el.style.overflow='hidden';
+ sp.animate([{transform:'translateX(0)'},{transform:`translateX(${-over}px)`}],{duration:ms,delay:hold,fill:'forwards',easing:'linear'});
+}
+function applyVs(){ const v=Math.min(150,Math.max(50,+(isPortrait()?S.vs.p:S.vs.l)||100)); document.documentElement.style.setProperty('--vs', String(v/100)); }
+function render(){
+ applyVs();
+ const L=LANGS[langIdx]; const line=LINES[S.line];
+ SUB.length=0;
+ document.querySelectorAll('.row').forEach(r=>r.removeAttribute('style'));
+ const st=G.our||norm(S.station)||line.stations[0];
+ const lnT={ja:line.ja,hira:line.hira,en:line.en,zh:line.zh}[L];
+ const stT={ja:`${st}駅`,hira:`${nameL(st,'hira')}えき`,en:nameL(st,'en'),zh:`${nameL(st,'zh')}站`}[L];
+ const ttl=$('#title'); ttl.innerHTML=`<span class="ln">${esc(lnT)}</span><span class="st">${esc(stT)}</span>`;
+ ttl.style.fontSize=''; if(ttl.scrollWidth>ttl.clientWidth+1){ const b=parseFloat(getComputedStyle(ttl).fontSize); ttl.style.fontSize=Math.max(b*0.5,b*ttl.clientWidth/ttl.scrollWidth*0.96)+'px'; }
+ const terms={up:line.stations[0], down:line.stations[line.stations.length-1]};
+ const hatchArr=line.hatch||[1,1];
+ for(const dir of ['up','down']){
+  const box=$('#dir-'+dir); const lab=DIR_LAB[line.lab[dir==='up'?0:1]]; const term=terms[dir]; const di=dir==='up'?0:1;
+  const atEnd=norm(term)===norm(st); const bey=line.bey&&line.bey[di];
+  const nm=(atEnd&&!hatchArr[di]&&bey)?bey:[term];
+  const t={ja:`${nm.join('・')}方面`, hira:`${nm.map(n=>nameL(n,'hira')).join('・')} ほうめん`, en:`for ${nm.map(n=>nameL(n,'en')).join(' / ')}`, zh:`开往${nm.map(n=>nameL(n,'zh')).join('、')}方向`}[L];
+  const dl=box.querySelector('.dirlabel'); dl.innerHTML=`<span>${esc((lab?lab[L]+'　':'') + t)}</span>`;
+  { const sp=dl.firstChild; const room=dl.clientWidth-dl.clientHeight*0.8; const w=sp.getBoundingClientRect().width; if(room>0&&w>room){ sp.style.fontSize=Math.max(0.5,room/w*0.97)+'em'; } }
+  const rows=box.querySelectorAll('.row'); const b=G.board[dir];
+  const na = atEnd && !!hatchArr[di];
+  box.classList.toggle('na', na);
+  if(na){ rows.forEach(r=>{ r.className='row empty'; r.innerHTML=''; }); continue; }
+  if(!b){ rows.forEach((r,i)=>{ r.className=i===1?'row msg':'row empty'; r.textContent= i===1?{ja:'情報を取得中です',hira:'じょうほうを しゅとくちゅうです',en:'Loading...',zh:'正在获取信息'}[L]:''; }); continue; }
+  if(!b.list.length){
+   rows.forEach((r,i)=>{ r.className=i===1?'row msg':'row empty';
+    r.textContent= i===1 ? (S.demo||G.stops.length ? {ja:'本日の運転は終了しました',hira:'ほんじつの うんてんは しゅうりょうしました',en:'Service has ended for today',zh:'今日运营已结束'}[L]
+     : {ja:'時刻表を取得できません',hira:'じこくひょうを しゅとく できません',en:'Timetable unavailable',zh:'无法获取时刻表'}[L]) : ''; });
+   continue;
+  }
+  const ph=phases(dir); const p=ph[phaseIdx[dir]%ph.length];
+  if(p==='normal'){ rows.forEach((r,i)=>trainRow(r,b.list[i],L)); }
+  else {
+   trainRow(rows[0],b.list[0],L);
+   rows[1].className='row warn'; rows[1].textContent=warnText(p,L,b.minB);
+   if(p==='T') scrollWarn(rows[1]); else fitText(rows[1]);
+   trainRow(rows[2],b.list[1],L);
+  }
+ }
+}
+function tickLang(){
+ G.syncStart=performance.now(); G.extraMs=0;
+ render();
+ // その言語の表示時間＝秒数×（画面内でいちばん多い交互表示の項目数）
+ const ms = Math.max(langMs() * Math.max(1, ...SUB.map(s=>s.items.length)), G.extraMs||0);
+ setTimeout(()=>{
+  do{ langIdx++; }while(langIdx<LANGS.length && isOff(LANGS[langIdx]));
+  if(langIdx>=LANGS.length){ langIdx=0; for(const d of ['up','down']){ phaseIdx[d]=(phaseIdx[d]+1)%phases(d).length; } }
+  tickLang();
+ }, ms);
+}
+function tickClock(){ const p=jst(); $('#clock').textContent=`${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}`; }
+
+/* 流れる文字 */
+const TICK_STATIC = {ja:6,hira:6,en:4,zh:4};
+class Ticker{
+ constructor(el,single){ this.single=single; this.el=el; this.win=el.querySelector('.win'); this.txt=el.querySelector('.txt'); this.li=0; this.msg=null; this.loop(); }
+ set(msg){ this.msg=msg; }
+ loop(){
+  const L=LANGS[this.li]; let text=this.msg?(this.msg[L]||''):'';
+  if(L==='en' && isPortrait() && this.el.id==='opTicker' && /running normally/.test(text)) text=text.replace(': ',':\n');
+  const next=()=>{ if(this.single) this.li=0; else do{ this.li=(this.li+1)%4; }while(isOff(LANGS[this.li])); this.loop(); };
+  const lines = this.msg && this.msg.lines && isPortrait() ? this.msg.lines[L] : null;
+  this.txt.classList.remove('lines');
+  if(lines){ this.showLines(lines, L, next); return; }
+  if(!text){ this.txt.textContent=''; const any=this.msg&&LANGS.some(l=>!isOff(l)&&this.msg[l]); setTimeout(next, any?0:800); return; }
+  this.txt.textContent=text; this.txt.style.transform=''; this.txt.classList.add('static');
+  if(this.txt.scrollHeight <= this.win.clientHeight+2){ setTimeout(next, TICK_STATIC[L]*1000); return; }
+  this.txt.classList.remove('static');
+  const W=this.win.clientWidth, T=this.txt.scrollWidth; const speed=Math.max(110, W/6);
+  const dur=(W+T)/speed*1000; const t0=performance.now();
+  const step=t=>{ const p=(t-t0)/dur;
+   if(p>=1){ next(); return; }
+   this.txt.style.transform=`translate(${W-(W+T)*p}px,-50%)`; requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+ }
+ showLines(lines, L, next){
+  const tx=this.txt; tx.classList.remove('static'); tx.classList.add('lines'); tx.style.transform='';
+  tx.innerHTML=lines.map(l=>`<div class="ln"><span>${esc(l)}</span></div>`).join('');
+  const spd=Math.max(80, this.win.clientWidth/7), hold=1200;
+  const movers=[...tx.querySelectorAll('.ln')].map(ln=>({sp:ln.firstChild, over:ln.firstChild.getBoundingClientRect().width-ln.clientWidth})).filter(m=>m.over>1);
+  const longest=Math.max(0,...movers.map(m=>m.over));
+  const total=Math.max(TICK_STATIC[L]*1000, movers.length ? hold*2+longest/spd*1000 : 0);
+  if(!movers.length){ setTimeout(next, total); return; }
+  const t0=performance.now();
+  const step=t=>{ const e=t-t0; if(e>=total){ next(); return; }
+   for(const m of movers){ const d=Math.min(m.over, Math.max(0,(e-hold)/1000*spd)); m.sp.style.transform=`translateX(${-d}px)`; }
+   requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+ }
+}
+const opTicker = new Ticker($('#opTicker'));
+const wxTicker = new Ticker($('#wxTicker'));
+const memoTicker = new Ticker($('#memoTicker'), true);
+function updateMemo(){ const m=(S.memo||'').trim(); $('#memoTicker').hidden=!m; memoTicker.set(m?{ja:m}:null); }
+
+/* ================= 地域の判別 ================= */
+let AREA=null;
+async function loadAreaJSON(){ try{ AREA=await jmaJSON(JMA_AREA); }catch(e){ AREA=null; } return AREA; }
+async function autoCity(){
+ if(!G.geo) return '';
+ try{ const r=await fetch(GSI_REV(G.geo.lat,G.geo.lon)); const j=await r.json(); const m=j&&j.results&&j.results.muniCd; return m ? String(m).padStart(5,'0')+'00' : ''; }
+ catch(e){ return ''; }
+}
+function cityInfo(code){
+ const c=AREA&&AREA.class20s&&AREA.class20s[code];
+ if(!c) return null;
+ return {code, name:c.name, kana:c.kana||'', en:c.enName||'', parent:c.parent};
+}
+function class10Of(code){
+ if(!code) return '';
+ if(code.length===6) return code;
+ const c=AREA&&AREA.class20s&&AREA.class20s[code]; if(!c) return '';
+ const c15=AREA.class15s&&AREA.class15s[c.parent]; return c15 ? c15.parent : '';
+}
+async function resolveAreas(){
+ let auto='';
+ if((S.wxAuto||S.eqAuto) && !S.demo) auto = await autoCity();
+ const wxCity = S.wxAuto && auto ? auto : S.wxCity;
+ const eqCity = S.eqAuto && auto ? auto : S.eqCity;
+ let c10 = class10Of(wxCity);
+ const wxPref = (wxCity||'').slice(0,2) || S.wxPref;
+ if(!c10){ c10 = Object.keys(WX_AREAS).find(k=>k.startsWith(wxPref)) || '140010'; }
+ G.wxArea=c10;
+ G.cityCode=eqCity||''; G.eqPref=(eqCity||'').slice(0,2)||S.eqPref;
+ const ci=cityInfo(G.cityCode);
+ setStatus('area', `天気 ${WX_AREAS[c10]?WX_AREAS[c10][0]:c10}／地震 ${PREFS[G.eqPref]?PREFS[G.eqPref][0]:''}${ci?ci.name:''}${auto?'（自動）':''}`);
+}
+
+/* ================= 天気予報 ================= */
+const WXW={1:['晴れ','はれ','Sunny','晴'],2:['くもり','くもり','Cloudy','多云'],3:['雨','あめ','Rain','雨'],4:['雪','ゆき','Snow','雪']};
+function wxCode(code){
+ code=+code; const p=Math.floor(code/100), d=code%100; const B=WXW[p]||WXW[2];
+ const other = p===1?WXW[2]:p===2?WXW[1]:p===3?WXW[4]:WXW[3];
+ const join=(conn, w, mode)=>{ // mode: tok=時々, ichi=一時, nochi=のち
+  const c={tok:['時々','ときどき','occasionally','有时'],ichi:['一時','いちじ','at times','短时'],nochi:['のち','のち','later','转']}[mode];
+  return [B[0]+c[0]+w[0], B[1]+' '+c[1]+' '+w[1], mode==='nochi'?`${B[2]}, later ${w[2].toLowerCase()}`:`${B[2]}, ${w[2].toLowerCase()} ${c[2]}`, B[3]+c[3]+w[3]];
+ };
+ if(d===0) return B;
+ if(p<=2){
+  if(d===1) return join(0,other,'tok');
+  if(d===2) return join(0,WXW[3],'ichi'); if(d===3) return join(0,WXW[3],'tok');
+  if(d===4) return join(0,WXW[4],'ichi'); if(d===5) return join(0,WXW[4],'tok');
+  if(d<10) return join(0,WXW[3],'ichi');
+  if(d===10||d===11) return join(0,other,'nochi');
+  if(d>=12&&d<=14) return join(0,WXW[3],'nochi');
+  if(d>=15&&d<=17) return join(0,WXW[4],'nochi');
+  if(d<20) return join(0,WXW[3],'nochi');
+  return join(0,WXW[3],'ichi');
+ }
+ if(d===1) return join(0,WXW[1],'tok');
+ if(d===3) return join(0,other,'tok');
+ if(d===11) return join(0,WXW[1],'nochi');
+ if(d===13) return join(0,WXW[2],'nochi');
+ if(d===14||d===15) return join(0,other,'nochi');
+ return B;
+}
+async function refreshWeather(){
+ try{
+  const pref=G.wxArea.slice(0,2); const office=PREFS[pref]?PREFS[pref][4]:'140000';
+  const data=await jmaJSON(JMA_FORECAST(office));
+  const ts=data[0].timeSeries[0]; const area=ts.areas.find(a=>a.area.code===G.wxArea)||ts.areas[0];
+  const names=WX_AREAS[area.area.code]||[area.area.name,applyDict(area.area.name),area.area.name,toSimp(area.area.name)];
+  const today=serviceNow().key; const parts={ja:[],hira:[],en:[],zh:[]};
+  ts.timeDefines.slice(0,2).forEach((td,i)=>{
+   const isToday=td.slice(0,10)===today; const w=wxCode(area.weatherCodes[i]);
+   const lab = isToday?['今日','きょう','Today','今天']:['明日','あした','Tomorrow','明天'];
+   LANGS.forEach((L,k)=>parts[L].push(`${lab[k]}${L==='en'?': ':L==='zh'?'：':'　'}${w[k]}`));
+  });
+  G.wx={ja:`${names[0]}の天気　${parts.ja.join('　')}`, hira:`${names[1]}の てんき　${parts.hira.join('　')}`,
+   en:`Weather in ${names[2]}  ${parts.en.join('  /  ')}`, zh:`${names[3]}天气　${parts.zh.join('　')}`,
+   lines:{ja:[`${names[0]}天気`,...parts.ja], hira:[`${names[1]} てんき`,...parts.hira], en:[`Weather: ${names[2]}`,...parts.en], zh:[`${names[3]}天气`,...parts.zh]}};
+  setStatus('jma','天気OK');
+ }catch(e){
+  console.warn(e);
+  G.wx={ja:'気象情報を取得できません（設定の中継URLが必要な場合があります）',hira:'きしょう じょうほうを しゅとく できません',en:'Weather information unavailable',zh:'无法获取气象信息'};
+  setStatus('jma','天気を取得できません');
+ }
+ updateWxTicker();
+}
+
+/* ================= 地震・津波 ================= */
+const XCACHE=new Map();
+const qa=(el,n)=>el?[...el.getElementsByTagNameNS('*',n)]:[];
+const q1=(el,n)=>qa(el,n)[0];
+const tx=(el,n)=>{ const e=q1(el,n); return e?e.textContent.trim():''; };
+const childrenOf=(el,n)=>el?[...el.children].filter(c=>c.localName===n):[];
+async function xmlDoc(url){
+ if(XCACHE.has(url)) return XCACHE.get(url);
+ const d=new DOMParser().parseFromString(await jmaText(url),'application/xml');
+ XCACHE.set(url,d); if(XCACHE.size>60) XCACHE.delete(XCACHE.keys().next().value); return d;
+}
+const intRank = v => INT_ORDER.indexOf(z2h(v||'').replace('弱','-').replace('強','+'));
+function placeL(name){
+ const n=z2h(name); const r=EQ_REG[n];
+ if(r) return [n,r[0],r[1],r[2]];
+ const ci=cityInfo(G.cityCode);
+ if(ci && ci.name===n) return [n, ci.kana||applyDict(n), ci.en||(ci.kana?romaji(ci.kana):n), toSimp(n)];
+ return [n, applyDict(n), n, toSimp(n)];
+}
+function quakeMsg(place, maxi, hypo, mag){
+ const I=INT_TXT[maxi]||[maxi,maxi,maxi,maxi]; const P=placeL(place);
+ const h = hypo ? `（震源：${hypo}${mag?'、M'+mag:''}）` : '';
+ return {
+  ja:`地震情報　${P[0]}で震度${I[0]}を観測しました${h}`,
+  hira:`じしん じょうほう　${P[1]}で しんど${I[1]}を かんそく しました`,
+  en:`Earthquake: seismic intensity ${I[2]} observed in ${P[2]}.${mag?` Magnitude ${mag}.`:''}`,
+  zh:`地震信息：${P[3]}观测到震度${I[3]}${hypo?`（震源：${toSimp(hypo)}${mag?'，M'+mag:''}）`:''}`
+ };
+}
+async function refreshQuake(){
+ try{
+  const feed=new DOMParser().parseFromString(await jmaText(JMA_EQVOL),'application/xml');
+  const entries=qa(feed,'entry').map(e=>({title:tx(e,'title'),updated:Date.parse(tx(e,'updated')),link:(q1(e,'link')||{getAttribute:()=>''}).getAttribute('href')}));
+  const now=Date.now(); const out=[];
+  // 津波（最新の1件）
+  const tsu=entries.filter(e=>e.title.startsWith('津波警報・注意報・予報') && now-e.updated<48*3600e3).sort((a,b)=>b.updated-a.updated)[0];
+  if(tsu){
+   const d=await xmlDoc(tsu.link);
+   if(tx(d,'InfoType')!=='取消'){
+    const byKind={};
+    for(const it of qa(q1(d,'Forecast'),'Item')){
+     const an=tx(q1(it,'Area'),'Name'); const kind=tx(q1(it,'Kind'),'Name');
+     if(!S.tsuAreas.includes(an) || kind.includes('解除')) continue;
+     const k=TSU_KIND.find(t=>kind.includes(t[0])); if(!k) continue;
+     (byKind[k[0]]=byKind[k[0]]||{k,areas:[]}).areas.push(an);
+    }
+    for(const {k,areas} of Object.values(byKind).sort((a,b)=>TSU_KIND.indexOf(a.k)-TSU_KIND.indexOf(b.k))){
+     const A=areas.map(a=>TSU[a]||[a,a,a]);
+     out.push({ja:`津波情報　${k[0]}：${areas.join('、')}`, hira:`つなみ じょうほう　${k[1]}：${A.map(a=>a[0]).join('、')}`,
+      en:`Tsunami: ${k[2]} for ${A.map(a=>a[1]).join(', ')}`, zh:`海啸信息：${A.map(a=>a[2]).join('、')}发布${k[3]}`});
+    }
+   }
+  }
+  // 地震（30分以内）
+  const min=INT_ORDER.indexOf(S.eqMin);
+  const qs=entries.filter(e=>(e.title==='震度速報'||e.title==='震源・震度に関する情報') && now-e.updated<30*60e3).sort((a,b)=>b.updated-a.updated).slice(0,6);
+  const events=new Map();
+  for(const e of qs){
+   const d=await xmlDoc(e.link); const ev=tx(d,'EventID')||e.link;
+   const cur=events.get(ev); const isDetail=e.title!=='震度速報';
+   if(cur && (cur.detail || !isDetail)) continue;
+   events.set(ev,{doc:d, detail:isDetail});
+  }
+  for(const {doc,detail} of events.values()){
+   if(tx(doc,'InfoType')==='取消') continue;
+   const inten=q1(doc,'Intensity'); const obs=q1(inten,'Observation');
+   const pref=childrenOf(obs,'Pref').find(p=>tx(p,'Code').slice(0,2)===G.eqPref || z2h(p.firstElementChild?p.firstElementChild.textContent:'')===(PREFS[G.eqPref]||[''])[0]);
+   if(!pref) continue;
+   let hypo='', mag='';
+   if(detail){ const hc=q1(doc,'Hypocenter'); hypo=tx(q1(hc,'Area'),'Name'); const m=q1(doc,'Magnitude'); if(m){ const v=parseFloat(z2h(m.textContent)); if(!isNaN(v)) mag=v.toFixed(1); } }
+   let shown=false;
+   if(detail && G.cityCode){
+    for(const city of qa(pref,'City')){
+     if(tx(city,'Code').slice(0,5)===G.cityCode.slice(0,5)){
+      const mi=tx(city,'MaxInt'); if(intRank(mi)>=min){ out.push(quakeMsg(tx(city,'Name'), z2h(mi), hypo, mag)); } shown=true; break;
+     }
+    }
+   }
+   if(!shown){
+    for(const area of childrenOf(pref,'Area')){
+     const mi=z2h(childrenOf(area,'MaxInt')[0]?childrenOf(area,'MaxInt')[0].textContent:'');
+     if(intRank(mi)>=min) out.push(quakeMsg(childrenOf(area,'Name')[0].textContent, mi, hypo, mag));
+    }
+   }
+  }
+  G.alerts=out;
+  setStatus('jma', (G.status.jma.includes('天気OK')?'天気OK・':'')+'地震津波OK');
+ }catch(e){
+  console.warn(e);
+  setStatus('jma', (G.status.jma.includes('天気OK')?'天気OK・':'')+'地震津波を取得できません');
+ }
+ updateWxTicker();
+}
+function joinMsgs(list){ const o={}; LANGS.forEach(L=>o[L]=list.map(m=>m[L]).join(L==='en'?'   ◆   ':'　◆　')); return o; }
+function updateWxTicker(){
+ const test = G.test && G.test.until>Date.now() ? G.test.msgs : [];
+ const al=[...test,...G.alerts];
+ const el=$('#wxTicker');
+ if(al.length){ el.classList.add('alert'); $('#wxLab').innerHTML='<span>防災</span><span>情報</span>'; wxTicker.set(joinMsgs(al)); }
+ else { el.classList.remove('alert'); $('#wxLab').innerHTML='<span>気象</span><span>情報</span>'; wxTicker.set(G.wx); }
+}
+
+/* ================= 設定画面 ================= */
+function fillSelect(sel, items, val){ sel.innerHTML=items.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join(''); if(val!=null) sel.value=val; }
+function stationOptions(lineKey){ return LINES[lineKey].stations.map(s=>[s,s]); }
+function cityOptions(pref, forWx){
+ if(AREA&&AREA.class20s){
+  const list=Object.entries(AREA.class20s).filter(([k])=>k.startsWith(pref)).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,v])=>[k,v.name]);
+  return [['', forWx?'（都道府県の代表地域）':'（都道府県全体）'], ...list];
+ }
+ if(forWx) return Object.entries(WX_AREAS).filter(([k])=>k.startsWith(pref)).map(([k,v])=>[k,v[0]]);
+ return [['','（都道府県全体・市区町村一覧は取得できませんでした）']];
+}
+function openSettings(){
+ const f=k=>$('#'+k);
+ f('sToken').value=S.token; f('sDemo').value=S.demo||'';
+ fillSelect(f('sLine'), Object.entries(LINES).map(([k,v])=>[k,`${v.ja}（${v.stations[0]}〜${v.stations[v.stations.length-1]}）`]), S.line);
+ fillSelect(f('sStation'), stationOptions(S.line), S.station||LINES[S.line].stations[0]);
+ f('sGapA').value=S.gapA; f('sGapB').value=S.gapB; f('sW1s').value=S.w1s; f('sW1e').value=S.w1e; f('sW2s').value=S.w2s; f('sW2e').value=S.w2e;
+ f('sSecJa').value=S.sec.ja; f('sSecHira').value=S.sec.hira; f('sSecEn').value=S.sec.en; f('sSecZh').value=S.sec.zh;
+ const prefOpts=Object.entries(PREFS).map(([k,v])=>[k,v[0]]);
+ fillSelect(f('sWxPref'),prefOpts,(S.wxCity||'').slice(0,2)||S.wxPref); fillSelect(f('sWxCity'),cityOptions(f('sWxPref').value,true),S.wxCity);
+ fillSelect(f('sEqPref'),prefOpts,(S.eqCity||'').slice(0,2)||S.eqPref); fillSelect(f('sEqCity'),cityOptions(f('sEqPref').value,false),S.eqCity);
+ f('sWxAuto').checked=S.wxAuto; f('sEqAuto').checked=S.eqAuto;
+ fillSelect(f('sEqMin'), INT_ORDER.map(v=>[v,INT_TXT[v][0]]), S.eqMin);
+ f('sTsu').innerHTML=Object.keys(TSU).map(a=>`<label class="chk"><input type="checkbox" value="${esc(a)}" ${S.tsuAreas.includes(a)?'checked':''}>${esc(a)}</label>`).join('');
+ f('sProxy').value=S.proxy; f('sMemo').value=S.memo||''; f('sNoHira').checked=!!S.skip.hira; f('sNoEn').checked=!!S.skip.en; f('sNoZh').checked=!!S.skip.zh; f('sVsP').value=S.vs.p; f('sVsL').value=S.vs.l; f('sTurnMin').value=S.turnMin; f('sWalk').value=S.walk; f('sWalkEcho').textContent=S.walk; f('sDict').value=S.dict;
+ f('wxHint').textContent = AREA ? '自動判別は、駅の緯度経度から国土地理院の住所検索で市区町村を求めます。うまくいかない場合は手動で選んでください。' : '気象庁の地域一覧を読み込めなかったため、手動では地域単位で選びます。';
+ $('#settings').hidden=false;
+}
+$('#sWalk').addEventListener('input',e=>{ $('#sWalkEcho').textContent=Math.max(0,parseInt(e.target.value,10)||0); });
+$('#sLine').addEventListener('change',e=>fillSelect($('#sStation'),stationOptions(e.target.value)));
+$('#sWxPref').addEventListener('change',e=>fillSelect($('#sWxCity'),cityOptions(e.target.value,true)));
+$('#sEqPref').addEventListener('change',e=>fillSelect($('#sEqCity'),cityOptions(e.target.value,false)));
+$('#openSettings').addEventListener('click',openSettings);
+$('#sCancel').addEventListener('click',()=>{$('#settings').hidden=true;});
+$('#sSave').addEventListener('click',()=>{
+ const f=k=>$('#'+k); const num=(v,d)=>{ const n=parseInt(v,10); return isNaN(n)?d:n; }; const opt=v=>v===''?'':num(v,'');
+ const ns={...S,
+  token:f('sToken').value.trim(), demo:f('sDemo').value||false, line:f('sLine').value, station:f('sStation').value,
+  gapA:num(f('sGapA').value,25), gapB:num(f('sGapB').value,25), w1s:opt(f('sW1s').value), w1e:opt(f('sW1e').value), w2s:opt(f('sW2s').value), w2e:opt(f('sW2e').value),
+  sec:{ja:num(f('sSecJa').value,4),hira:num(f('sSecHira').value,4),en:num(f('sSecEn').value,2),zh:num(f('sSecZh').value,2)},
+  wxAuto:f('sWxAuto').checked, wxPref:f('sWxPref').value, wxCity:f('sWxCity').value,
+  eqAuto:f('sEqAuto').checked, eqPref:f('sEqPref').value, eqCity:f('sEqCity').value, eqMin:f('sEqMin').value,
+  tsuAreas:[...f('sTsu').querySelectorAll('input:checked')].map(i=>i.value),
+  memo:f('sMemo').value.trim(), turnMin:num(f('sTurnMin').value,5), walk:Math.max(0,num(f('sWalk').value,0)), skip:{hira:f('sNoHira').checked,en:f('sNoEn').checked,zh:f('sNoZh').checked}, vs:{p:num(f('sVsP').value,100),l:num(f('sVsL').value,100)}, proxy:f('sProxy').value.trim(), dict:f('sDict').value
+ };
+ saveSettings(ns); location.reload();
+});
+$('#tEq').addEventListener('click',()=>{
+ const pref=G.eqPref||S.eqPref; const reg=Object.keys(EQ_REG).find(k=>k.startsWith((PREFS[pref]||PREFS['14'])[0]))||'神奈川県東部';
+ G.test={until:Date.now()+120e3, msgs:[quakeMsg(reg,'4','テスト（訓練）','4.8')]}; updateWxTicker(); $('#settings').hidden=true;
+});
+$('#tTsu').addEventListener('click',()=>{
+ const a=(S.tsuAreas.length?S.tsuAreas:['東京湾内湾']).map(x=>TSU[x]||[x,x,x]);
+ G.test={until:Date.now()+120e3, msgs:[{ja:`津波情報（テスト）　津波注意報：${S.tsuAreas.join('、')}`, hira:`つなみ じょうほう（てすと）　つなみちゅういほう：${a.map(x=>x[0]).join('、')}`,
+  en:`Tsunami (TEST): Tsunami Advisory for ${a.map(x=>x[1]).join(', ')}`, zh:`海啸信息（测试）：${a.map(x=>x[2]).join('、')}发布海啸注意报`}]};
+ updateWxTicker(); $('#settings').hidden=true;
+});
+$('#tDbg').addEventListener('click',()=>{
+ const now=serviceNow().sec; const out=[];
+ out.push(`時刻表の取得: ${(G.ttInfo||[]).join(' ／ ')||'-'}${G.ttFull?'　※上限に達した区分あり':''}`);
+ out.push(`駅名データ: ${G.stCount||0}駅（${(G.stOps||[]).map(o=>o.split(':').pop()).join('・')||'未取得'}）`);
+ const unknown=[...new Set(G.stops.filter(x=>/^[A-Za-z]/.test(x.destTitle)).map(x=>x.destId||x.destTitle))];
+ out.push(`運行情報の翻訳: ${G.trStatus||'-'}`);
+ out.push(`駅の緯度経度: ${G.geo?G.geo.lat.toFixed(4)+', '+G.geo.lon.toFixed(4):'見つかりません'}`);
+ out.push(`この駅を通るODPTの路線: ${(G.passing||[]).join('、')||'-'}`);
+ out.push(`運行情報で訳語が未登録の理由: ${G.causeUnk||'なし'}`);
+ out.push(`名前が見つからない行先: ${unknown.length?unknown.join('、'):'なし'}`);
+ out.push(`表示駅: ${G.our}　現在 ${hhmm(now)}　位置データ ${S.demo?'デモ':(G.rtOk?G.rt.size+'本':'未取得')}`);
+ for(const dir of ['up','down']){
+  out.push(`\n■ ${dir==='up'?'上り':'下り'}（${dir==='up'?LINES[S.line].stations[0]:LINES[S.line].stations.at(-1)}方面）`);
+  for(const x of G.dbg[dir]){
+   const shown=(G.board[dir]&&G.board[dir].list.includes(x))?'表示中':'非表示';
+   const pos=x.r?`位置: ${x.r.fromT||'?'}${x.r.toT?'→'+x.r.toT:'（停車中）'} 遅れ${x.r.delay}秒`:'位置データなし';
+   out.push(`${x.num} ${String(typeL(x,'ja')).replace('\n','')} 予定${hhmm(x.sec)} ${x.destTitle}行${x.ttDest&&x.ttDest!==x.destTitle?'（時刻表は'+x.ttDest+'行）':''}　次列車:${x.next?x.next.split(',').map(v=>v.split('.').pop()).join('/'):'なし'}　${pos}　${x.departed?'発車済判定':''}${x.turn?'折り返し元遅れ判定':''}${x.noReach?'この駅で乗れない（途中止まり・当駅止まり）判定':''}${x.atSt?'当駅停車中判定':''}　→${shown}`);
+  }
+ }
+ const pre=$('#dbgOut'); pre.textContent=out.join('\n'); pre.hidden=false;
+});
+$('#tStReload').addEventListener('click', async()=>{
+ if(!S.token){ alert('トークンが設定されていません'); return; }
+ const b=$('#tStReload'); b.disabled=true; b.textContent='取得中…';
+ await loadStationDict(true); b.disabled=false; b.textContent='駅名データを取り直す';
+ alert(`駅名データを取り直しました（${G.stCount}駅）。表示に反映するため再読み込みします。`); location.reload();
+});
+$('#tClear').addEventListener('click',()=>{ G.test=null; updateWxTicker(); });
+
+/* ================= 起動 ================= */
+async function start(){
+ setStatus('odpt','準備中');
+ tickClock(); setInterval(tickClock,1000); updateMemo();
+ tickLang();
+ setInterval(()=>{ SUB.forEach(s=>applySub(s)); }, 100);
+ { let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(render,200); }); }
+ const areaP = loadAreaJSON();
+ if(S.demo){ setupDemo(); }
+ else if(S.token){ await setupODPT(); await refreshRT(); }
+ else { setStatus('odpt','トークン未設定'); openSettings(); }
+ computeBoards();
+ if(!S.demo){ try{ const c=JSON.parse(localStorage.getItem(OPC_KEY)||'null'); if(c&&c.line===S.line&&c.op){ G.op=c.op; opTicker.set(c.op); } }catch(e){} }
+ refreshInfo();
+ await areaP; await resolveAreas();
+ refreshWeather(); refreshQuake();
+ setInterval(()=>{ refreshRT(); }, 30e3);
+ setInterval(()=>{ computeBoards(); }, 5e3);
+ setInterval(()=>{ refreshInfo(); }, 60e3);
+ setInterval(()=>{ refreshQuake(); }, 60e3);
+ setInterval(()=>{ refreshWeather(); }, 30*60e3);
+ setInterval(()=>{ updateWxTicker(); }, 15e3);
+ setInterval(async()=>{ if(!S.demo && S.token && serviceNow().key!==G.serviceKey){ await loadTimetables(); computeBoards(); } }, 60e3);
+}
+start();
+</script>
+</body>
+</html>

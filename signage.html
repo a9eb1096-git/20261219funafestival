@@ -1,0 +1,1123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>運行情報サイネージ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700;900&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Hiragino Sans","Yu Gothic","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+#stage{position:fixed;left:0;right:0;top:var(--top,0%);bottom:var(--bot,0%);display:flex;flex-direction:column;background:#000}
+#adArea{flex:9 1 0;min-height:0;position:relative;overflow:hidden;background:#111;color:#fff}
+#infoBar{flex:1 1 0;min-height:0;position:relative;overflow:hidden;border-top:.8vmin solid #fff;box-sizing:border-box;color:#fff;background:#1a1a1a;display:flex;align-items:stretch}
+#infoBar.abn{background:#2a0d0d}
+#infoLabel{font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN","Hiragino Sans","BIZ UDPGothic","Yu Gothic","Meiryo",sans-serif;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;background:#263238;white-space:nowrap}
+#infoBar.abn #infoLabel{background:#7f1d1d}
+#ledWrap{flex:1;min-width:0;position:relative;background:#050505;margin:5px 6px;border:2px solid #000;border-radius:4px;box-shadow:inset 0 0 6px #000}
+#led{position:absolute;left:0;top:0;width:100%;height:100%}
+.media{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:4vmin;text-align:center;padding:5%}
+/* 異常時の画面 */
+.abn-screen{position:absolute;inset:0;display:flex;flex-direction:column;background:#ffeb3b;color:#111}
+.abn-screen.land{flex-direction:row}
+.abnHead{flex:none;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1% 2%;line-height:1.1}
+.abn-screen.land .abnHead{width:40%}
+.mark{color:#d50000;font-weight:900;line-height:1}
+.lname{font-weight:900}
+.lstat{font-weight:900;color:#b71c1c}
+.lsub{font-weight:600;opacity:.8}
+.abnBody{flex:1;min-height:0;overflow:hidden;padding:0 4% 2%;display:flex;flex-direction:column;justify-content:space-evenly}
+.abnBody p{margin:0;line-height:1.35;border-top:2px solid rgba(0,0,0,.3);padding-top:.25em;font-weight:600}
+/* 津波画面のマーク */
+.tmark{display:flex;justify-content:center;line-height:0}
+.tmark svg{height:100%;width:auto}
+/* 歯車 */
+#gear{position:fixed;top:6px;right:6px;z-index:20;width:44px;height:44px;border-radius:22px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;opacity:0;transition:opacity .3s}
+#gear.show{opacity:1}
+/* 設定画面 */
+#settings{position:fixed;inset:0;z-index:30;background:#f4f6f8;color:#111;overflow:auto;display:none;font-size:16px}
+#settings.open{display:block}
+.panel{max-width:760px;margin:0 auto;padding:16px 14px 80px}
+.panel h1{font-size:20px;margin:6px 0 12px}
+.panel h2{font-size:17px;margin:22px 0 8px;border-left:6px solid #0b6e3c;padding-left:8px}
+.card{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:8px;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #eee}
+.row:last-child{border-bottom:0}
+.row b{width:4.2em}
+.fn{flex:1;min-width:8em;word-break:break-all;color:#333}
+button{font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid #888;background:#fff}
+button.pri{background:#0b6e3c;color:#fff;border-color:#0b6e3c}
+button.dan{background:#c62828;color:#fff;border-color:#c62828}
+button:disabled{opacity:.4}
+input[type=number]{width:4.5em;font-size:16px;padding:6px}
+input[type=text],input[type=password],select{font-size:16px;padding:7px;width:100%;box-sizing:border-box}
+label.r{display:flex;align-items:flex-start;gap:8px;padding:6px 0}
+.note{font-size:13px;color:#555;margin:4px 0}
+pre{background:#101820;color:#cfe;padding:8px;border-radius:8px;white-space:pre-wrap;word-break:break-all;font-size:12px;max-height:260px;overflow:auto}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ccc;padding:10px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;z-index:31}
+#endScreen{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-size:20px}
+#endScreen.open{display:flex}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="adArea"></div>
+  <div id="infoBar"><div id="infoLabel">運行情報</div><div id="ledWrap"><canvas id="led"></canvas></div></div>
+</div>
+<button id="gear" title="設定">⚙</button>
+<div id="dot" style="position:fixed;left:4px;top:4px;width:9px;height:9px;border-radius:50%;background:#777;opacity:.55;z-index:10;pointer-events:none"></div>
+
+<div id="settings">
+<div class="panel">
+  <h1>設定</h1>
+
+  <h2>広告（10番目まで）</h2>
+  <div class="card" id="slotBox"></div>
+  <div class="note">・画像（jpeg, png）、PDF、動画（mp4など）が使えます。PDFは1ページごとに1画面になります。<br>
+  ・秒数の既定は10秒です。動画は「0秒」にすると、動画の長さの分だけ流します。<br>
+  ・Word（.doc/.docx）はそのままでは表示できません。PDFか画像にしてから登録してください。<br>
+  ・登録したファイルは、この端末のブラウザの中に保存されます。</div>
+
+  <h2>異常時の表示方法</h2>
+  <div class="card">
+    <label class="r"><input type="radio" name="mode" value="loop"><span><b>②ループ</b>：広告を止めて、異常情報の画面だけを流す</span></label>
+    <label class="r"><input type="radio" name="mode" value="ads"><span><b>③広告あり</b>：広告を一通り流したあと、異常情報の画面を流す</span></label>
+  </div>
+
+  <h2>画面の位置あわせ</h2>
+  <div class="card">
+    <div class="row"><span class="fn">上を何％下げる</span><input type="number" id="topPct" min="0" max="40" step="0.5"> ％</div>
+    <div class="row"><span class="fn">下を何％上げる</span><input type="number" id="botPct" min="0" max="40" step="0.5"> ％</div>
+    <div class="row"><span class="fn">縦画面の運行情報の流れる速さ</span><input type="number" id="pSpeed" min="0.3" max="3" step="0.1"> 倍</div>
+    <div class="note">画面の上や下が隠れる場合に、表示全体を内側に寄せます。</div>
+  </div>
+
+  <h2>気象情報（津波・地震）</h2>
+  <div class="card">
+    <div class="row"><span class="fn">津波情報取得地点</span><select id="tsuArea"></select></div>
+    <div class="row"><span class="fn">地震情報取得地点</span><select id="eqArea"></select></div>
+    <div class="row"><span class="fn">震度の取得目安</span><select id="eqMin"></select></div>
+    <div class="row"><span class="fn">震度情報を流す時間</span><input type="number" id="eqMinutes" min="5" max="180" step="5"> 分</div>
+    <div class="row"><span class="fn">動作テスト（気象）</span>
+      <select id="wxForce">
+        <option value="auto">自動（P2P地震情報の本物のデータ）</option>
+        <option value="tsu-major">テスト：大津波警報</option>
+        <option value="tsu-warn">テスト：津波警報</option>
+        <option value="tsu-watch">テスト：津波注意報</option>
+        <option value="eq4">テスト：地震（震度4）</option>
+        <option value="eq5s">テスト：地震（震度5強）</option>
+      </select></div>
+    <div class="note" id="wxStatus"></div>
+    <div class="note">・津波情報は、選んだ地点に警報・注意報などが出ている間、運行情報枠と広告枠に表示します（広告枠は、広告や運行情報の異常画面より優先します）。<br>
+    ・震度情報は、運行情報枠だけに表示します。運行情報を1回流し終わるたびに、「震度情報」を1回流します。<br>
+    ・データは、気象庁の情報を中継している「P2P地震情報」から取得します。</div>
+  </div>
+
+  <h2>運行情報（ODPT）</h2>
+  <div class="card">
+    <div class="row"><span class="fn">アクセスキー（チャレンジ2026）</span><input type="password" id="keyChallenge" autocomplete="off"></div>
+    <div class="row"><span class="fn">事業者ID（空欄でおまかせ）</span><input type="text" id="operator" placeholder="例：odpt.Operator:jre-is"></div>
+    <div class="note">おまかせの場合、チャレンジは「jre-is」、通常は「JR-East」で探します。何も見つからない場合は、全事業者から探します。</div>
+    <div class="row"><span class="fn">動作テスト</span>
+      <select id="force">
+        <option value="auto">自動（ODPTの本物のデータ）</option>
+        <option value="normal">テスト：平常</option>
+        <option value="demo1">テスト：異常1件</option>
+        <option value="demo2">テスト：異常2件</option>
+      </select></div>
+    <div class="row"><button id="btnDbg">取得結果を確認</button><span class="note" id="status"></span></div>
+    <pre id="dbg" style="display:none"></pre>
+    <div class="note" id="convStatus"></div>
+    <div class="note">「★」が対象として拾われたもの、「✕」が宇都宮線・高崎線だけの情報として除外したものです。</div>
+  </div>
+</div>
+<div class="bar">
+  <button class="pri" id="btnClose">保存して表示へ戻る</button>
+  <button id="btnFull">全画面にする</button>
+  <button class="dan" id="btnEnd">終了</button>
+</div>
+</div>
+
+<div id="endScreen"><div>終了しました。このタブは閉じて大丈夫です。</div><button id="btnRestart">もう一度始める</button></div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleepRaw=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- 対象路線 ---------- */
+const LINES=[
+ {key:'yokosuka',hira:'よこすかせん',ja:'横須賀線',en:'Yokosuka Line',zh:'横须贺线',ids:['yokosuka'],kw:['横須賀線']},
+ {key:'tokaido',hira:'とうかいどうせん',ja:'東海道線',en:'Tokaido Line',zh:'东海道线',ids:['tokaido'],kw:['東海道線','東海道本線']},
+ {key:'keihin',hira:'けいひんとうほくせん',ja:'京浜東北線',en:'Keihin-Tohoku Line',zh:'京滨东北线',ids:['keihintohoku'],kw:['京浜東北線','京浜東北・根岸線','京浜東北']},
+ {key:'shonan',hira:'しょうなんしんじゅくライン',ja:'湘南新宿ライン',en:'Shonan-Shinjuku Line',zh:'湘南新宿线',ids:['shonanshinjuku','shonan'],kw:['湘南新宿ライン']},
+ {key:'nex',hira:'なりたエクスプレス',ja:'成田エクスプレス',en:'Narita Express',zh:'成田特快',ids:['naritaexpress'],kw:['成田エクスプレス']},
+ {key:'odoriko',hira:'とっきゅうおどりこ',ja:'特急踊り子',en:'Limited Express Odoriko',zh:'特急舞娘号',ids:['odoriko'],kw:['踊り子']}
+];
+const NORMAL=[
+ {t:'◯ 平常通り運行しています',s:4},
+ {t:'◯ へいじょうどおり うんこうしています',s:4},
+ {t:'◯ Operating normally',s:2},
+ {t:'◯ 正常运行中',s:2}
+];
+const ZH_FALLBACK='目前出现列车延误或停运，详情请查看官方信息。';
+const EN_FALLBACK='Delays or suspensions are occurring. Please check official information.';
+// 縦画面の2行表示：上段＝路線名＋見出し（遅延・運転見合わせなど）、下段＝本文
+const ST_EN={'遅延':'Delay','運転見合わせ':'Suspended','運転状況':'Service Status','お知らせ':'Notice','運転再開':'Resumed'};
+const ST_ZH={'遅延':'延误','運転見合わせ':'暂停运行','運転状況':'运行情况','お知らせ':'通知','運転再開':'恢复运行'};
+function topRow(it,lang){
+  const known=!!(it.st&&it.st.ja), s=known?it.st.ja:'運行情報';
+  if(lang==='ja') return it.line.ja+'　'+s;
+  if(lang==='hira') return it.line.hira+'　'+(known?hiraStr(s).replace(/ちえん/g,'おくれ'):'うんこうじょうほう');
+  if(lang==='en') return it.line.en+'  '+((it.st&&it.st.en)||ST_EN[s]||'Train Information');
+  return it.line.zh+' '+(ST_ZH[s]||'运行信息');
+}
+const BASE={normal:'https://api.odpt.org/api/v4',challenge:'https://api-challenge.odpt.org/api/v4'};
+
+/* ---------- 設定 ---------- */
+const DEF={mode:'loop',top:0,bottom:0,pspeed:1,tsuArea:'metro',eqArea:'神奈川県東部',eqMin:40,eqMinutes:30,wxForce:'auto',endpoint:'normal',keys:{normal:'',challenge:''},force:'auto',
+  slots:Array(10).fill(null),secs:Array(10).fill(10)};
+function load(){
+  try{
+    const o=JSON.parse(localStorage.getItem('signage.v1')||'{}');
+    const s=Object.assign({},DEF,o);
+    s.endpoint='challenge';   // JR東日本の運行情報はチャレンジ2026のみ
+    s.keys=Object.assign({},DEF.keys,o.keys||{});
+    s.slots=Array.from({length:10},(_,i)=>(o.slots&&o.slots[i])||null);
+    s.secs=Array.from({length:10},(_,i)=>(o.secs&&o.secs[i]!=null)?o.secs[i]:10);
+    return s;
+  }catch(e){return JSON.parse(JSON.stringify(DEF))}
+}
+let S=load();
+function save(){try{localStorage.setItem('signage.v1',JSON.stringify(S))}catch(e){}}
+
+/* ---------- IndexedDB（広告ファイル保存） ---------- */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('signage',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbPut(k,v){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('files','readwrite');t.objectStore('files').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+async function idbGet(k){const db=await idb();return new Promise((res,rej)=>{const r=db.transaction('files').objectStore('files').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbDel(k){const db=await idb();return new Promise((res,rej)=>{const t=db.transaction('files','readwrite');t.objectStore('files').delete(k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+
+/* ---------- 実行管理（途中でやり直せる仕組み） ---------- */
+class Runner{
+  constructor(){this.id=0;this.cancel=null}
+  start(fn){this.stop();const id=++this.id;fn(()=>id===this.id)}
+  stop(){this.id++;if(this.cancel){const c=this.cancel;this.cancel=null;c()}}
+  sleep(ms){return new Promise(r=>{const t=setTimeout(()=>{this.cancel=null;r()},ms);this.cancel=()=>{clearTimeout(t);r()}})}
+}
+const adRunner=new Runner(), infoRunner=new Runner();
+
+/* ---------- 状態 ---------- */
+let items=[];          // 現在の異常情報
+let lastSig='';
+let adScreens=[];      // 通常広告の画面リスト
+let urls=[];
+let shownAbn=null;
+let shownTsu=null;
+let wx={tsu:null,eq:[]}, wxSig='', wxStatus='';     // 今、広告枠に出している異常情報
+const adArea=$('#adArea'), bar=$('#infoBar'), stage=$('#stage');
+
+/* ---------- 文字変換（ひらがな・中国語） ---------- */
+const hiraCache=new Map();
+let zhStore={};
+try{zhStore=JSON.parse(localStorage.getItem('signage.zh')||'{}')}catch(e){}
+function loadStore(k){try{return JSON.parse(localStorage.getItem(k)||'{}')}catch(e){return {}}}
+function saveStore(k,o){try{const ks=Object.keys(o);if(ks.length>150)ks.slice(0,ks.length-150).forEach(x=>delete o[x]);localStorage.setItem(k,JSON.stringify(o))}catch(e){}}
+let hiraStore=loadStore('signage.hira2'), enStore=loadStore('signage.en');
+let kuroState='まだ使っていません', trState='まだ使っていません';
+function refreshConv(){const e=document.querySelector('#convStatus');if(e)e.textContent='ひらがな変換：'+kuroState+'　／　英語・中国語の自動翻訳：'+trState}
+let tokPromise=null;
+function loadKuromoji(){
+  if(tokPromise)return tokPromise;
+  kuroState='辞書を読み込み中…（初回は少し時間がかかります）';refreshConv();
+  tokPromise=new Promise((res,rej)=>{
+    const start=()=>kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build((e,t)=>e?rej(e):res(t));
+    if(window.kuromoji){start();return}
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';
+    s.onload=start;
+    s.onerror=()=>{s.remove();rej(new Error('変換用のプログラムを読み込めません'))};
+    document.head.appendChild(s);
+  }).then(t=>{kuroState='準備OK';refreshConv();return t},
+          e=>{tokPromise=null;kuroState='失敗：'+((e&&e.message)||e)+'（次の取得時にやり直します）';refreshConv();throw e});
+  return tokPromise;
+}
+// 読みを固定したい言葉（長い言葉を先に書く）。足したいときはここに追加
+const YOMI=[['大津波','おおつなみ'],['人立ち入り','ひとたちいり'],['人立入り','ひとたちいり'],['人立入','ひとたちいり'],['異音','いおん']];
+function toHira(tk,text){
+  const seg=s=>!s?'':tk.tokenize(s).map(t=>{
+    const surf=t.surface_form, rd=t.reading;
+    if(/^[ァ-ヶー・]+$/.test(surf)) return surf;           // カタカナ語はそのまま
+    if(!rd||rd==='*'||/^[\x20-\x7e０-９Ａ-Ｚａ-ｚ]+$/.test(surf)) return surf;
+    return rd.replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-0x60));
+  }).join('');
+  let out='',rest=text;
+  while(rest){
+    let best=-1,hit=null;
+    for(const kv of YOMI){
+      const i=rest.indexOf(kv[0]);
+      if(i>=0&&(best<0||i<best||(i===best&&kv[0].length>hit[0].length))){best=i;hit=kv}
+    }
+    if(!hit){out+=seg(rest);break}
+    out+=seg(rest.slice(0,best))+hit[1];
+    rest=rest.slice(best+hit[0].length);
+  }
+  return out;
+}
+async function translateText(src,pair){
+  const r=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(src.slice(0,480))+'&langpair='+pair);
+  const j=await r.json();
+  const t=j&&j.responseData&&j.responseData.translatedText;
+  if(j.responseStatus==200&&t&&!/MYMEMORY|QUERY LENGTH/i.test(t))return t;
+  throw new Error('翻訳サービスから結果が返りません（'+(j&&j.responseStatus)+'）');
+}
+const hiraStr=s=>hiraCache.get(s)||hiraStore[s]||s;
+const hiraOf=it=>hiraStr(it.ja);
+const zhOf=it=>it.zhSrc||zhStore[it.ja]||ZH_FALLBACK;
+// 英語：ODPTに英語がなければ、日本語から自動翻訳した文を使う
+const enOf=it=>it.en||enStore[it.ja]||EN_FALLBACK;
+const inflight=new Set();
+async function hiraFor(s){
+  if(!s||hiraCache.has(s)||hiraStore[s])return;
+  try{
+    const tk=await loadKuromoji();
+    const v=toHira(tk,s);
+    hiraCache.set(s,v);hiraStore[s]=v;saveStore('signage.hira2',hiraStore);
+  }catch(e){console.warn(e)}   // 失敗したら記録せず、次の取得時にやり直す
+}
+async function enrich(it){
+  if(inflight.has(it.ja))return;
+  inflight.add(it.ja);
+  try{
+    await hiraFor(it.ja);
+    if(it.st&&it.st.ja)await hiraFor(it.st.ja);
+    if(!it.en&&!enStore[it.ja]){
+      try{enStore[it.ja]=await translateText(it.ja,'ja|en');saveStore('signage.en',enStore);trState='成功'}
+      catch(e){console.warn(e);trState='失敗：'+e.message}
+      refreshConv();
+    }
+    if(!it.zhSrc&&!zhStore[it.ja]){
+      try{zhStore[it.ja]=await translateText(it.en||it.ja,it.en?'en|zh-CN':'ja|zh-CN');saveStore('signage.zh',zhStore);trState='成功'}
+      catch(e){console.warn(e);trState='失敗：'+e.message}
+      refreshConv();
+    }
+  }finally{inflight.delete(it.ja)}
+  if(shownAbn&&shownAbn.ja===it.ja)renderAbn(shownAbn);
+}
+
+/* ---------- ODPT ---------- */
+// 文の「〇〇は、」の部分（＝どの路線の情報か）を取り出す
+const EXCL=['宇都宮線','高崎線'];   // これだけの情報は対象外
+function headOf(ja){const i=ja.indexOf('は');return (i>0&&i<=40)?ja.slice(0,i):ja.slice(0,30)}
+function matchLine(x){
+  const rid=((x['odpt:railway']||'')+' '+(x['owl:sameAs']||'')).toLowerCase();
+  const head=headOf((x['odpt:trainInformationText']||{}).ja||'');
+  // 1. 文の頭に対象の路線名があれば、その路線（「東海道線・宇都宮線は〜」も対象）
+  const byHead=LINES.find(L=>L.kw.some(k=>head.includes(k)));
+  if(byHead) return byHead;
+  // 2. 宇都宮線・高崎線だけの情報は、ODPTの路線IDが何であっても対象外
+  if(EXCL.some(k=>head.includes(k))) return null;
+  // 3. 文から分からないときだけ、ODPTの路線IDで判断
+  return LINES.find(L=>L.ids.some(k=>rid.includes(k)))||null;
+}
+const exclLine=x=>!matchLine(x)&&EXCL.some(k=>headOf((x['odpt:trainInformationText']||{}).ja||'').includes(k));
+function operatorId(){
+  const v=(S.operator||'').trim();
+  if(v) return v.startsWith('odpt.Operator:')?v:'odpt.Operator:'+v;
+  // チャレンジ2026のJR東日本の運行情報は「JR東日本アイステイションズ」(jre-is)名義
+  return S.endpoint==='challenge'?'odpt.Operator:jre-is':'odpt.Operator:JR-East';
+}
+async function odptGet(op){
+  const key=S.keys[S.endpoint];
+  if(!key) throw new Error('アクセスキーが未入力です');
+  let url=BASE[S.endpoint]+'/odpt:TrainInformation?acl:consumerKey='+encodeURIComponent(key);
+  if(op) url+='&odpt:operator='+op;
+  let r;
+  try{r=await fetch(url,{cache:'no-store'})}
+  catch(e){throw new Error('通信できません（ネット接続、またはブラウザの制限の可能性）')}
+  if(r.status===401||r.status===403) throw new Error('キーが認められません（HTTP '+r.status+'）。接続先とキーの組み合わせを確認してください');
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  const j=await r.json();
+  return Array.isArray(j)?j:[];
+}
+async function fetchRaw(){
+  let list=await odptGet(operatorId());
+  if(!list.length) list=await odptGet('');   // 事業者IDが合わない場合に備え、全事業者から探す
+  return list;
+}
+function toItems(raw){
+  const out=[];
+  for(const x of raw){
+    const line=matchLine(x); if(!line) continue;
+    const t=x['odpt:trainInformationText']||{};
+    const ja=(t.ja||'').trim();
+    if(!ja||ja.includes('平常')) continue;
+    let st=x['odpt:trainInformationStatus'];
+    if(typeof st==='string')st={ja:st};
+    st=st||{};
+    out.push({key:String(x['owl:sameAs']||x['@id']||line.key),line,ja,en:(t.en||'').trim(),zhSrc:(t['zh-Hans']||t.zh||'').trim(),
+      st:{ja:String(st.ja||'').trim(),en:String(st.en||'').trim()}});
+  }
+  out.sort((a,b)=>LINES.indexOf(a.line)-LINES.indexOf(b.line));
+  return out;
+}
+const DEMO=[
+ {line:LINES[0],key:'demo-y',ja:'横須賀線は、人身事故の影響で、一部の列車に遅れと運休が出ています。',en:'The Yokosuka Line is experiencing delays and cancellations of some trains due to an accident involving a person.',zhSrc:'',st:{ja:'遅延',en:'Delay'}},
+ {line:LINES[1],key:'demo-t',ja:'東海道線は、強風の影響で、一部の列車に遅れが出ています。',en:'The Tokaido Line is experiencing delays of some trains due to strong winds.',zhSrc:'',st:{ja:'運転見合わせ',en:''}}
+];
+async function getItems(){
+  if(S.force==='normal') return [];
+  if(S.force==='demo1') return DEMO.slice(0,1);
+  if(S.force==='demo2') return DEMO.slice();
+  return toItems(await fetchRaw());
+}
+let statusText='';
+function setDot(ok,msg){const d=$('#dot');d.style.background=ok?'#2e7d32':'#ef6c00';d.title=msg;}
+async function poll(){
+  try{
+    const list=await getItems();
+    statusText='最終取得 '+new Date().toLocaleTimeString('ja-JP')+'（異常 '+list.length+'件）';
+    setDot(true,statusText);
+    applyItems(list);
+  }catch(e){
+    statusText='取得できませんでした：'+e.message+'（直前の状態を続けます）';
+    setDot(false,statusText);
+  }
+  const st=$('#status'); if(st) st.textContent=statusText;
+}
+function applyItems(list){
+  const sig=list.map(i=>i.key+'|'+i.ja).join('\n');
+  items=list;
+  list.forEach(enrich);
+  if(sig!==lastSig){lastSig=sig;restartAll()}
+}
+
+/* ---------- 大きさの計算 ---------- */
+const isPortrait=()=>stage.clientHeight>stage.clientWidth;
+let labMode='', labelKind='train';
+const LABELS={train:['運行','情報'],wx:['気象','情報'],shindo:['震度','情報']};
+function setLabel(k){if(labelKind!==k){labelKind=k;layoutVars()}}
+function layoutVars(){
+  const h=bar.clientHeight, W=bar.clientWidth, lab=$('#infoLabel');
+  const portrait=isPortrait(), w=LABELS[labelKind]||LABELS.train;
+  const key=(portrait?'p':'l')+labelKind;
+  if(labMode!==key){
+    labMode=key;
+    lab.innerHTML=portrait?esc(w[0])+'<br>'+esc(w[1]):esc(w[0]+w[1]);
+    lab.style.lineHeight=portrait?'1.3':'normal';
+    lab.style.letterSpacing=portrait?'0.12em':'0';
+    lab.style.textAlign='center';
+  }
+  if(portrait){
+    const fs=Math.min(h*0.3,W*0.075);
+    lab.style.fontSize=fs+'px';
+    lab.style.width=(fs*3.3)+'px';
+  }else{
+    const lw=Math.min(h*2.3,W*0.3);
+    lab.style.width=lw+'px';
+    lab.style.fontSize=Math.min(h*0.5,lw*0.82/4)+'px';
+  }
+}
+function applyLayout(){
+  stage.style.setProperty('--top',(+S.top||0)+'%');
+  stage.style.setProperty('--bot',(+S.bottom||0)+'%');
+  layoutVars();
+  if(shownAbn) renderAbn(shownAbn);
+}
+new ResizeObserver(()=>{layoutVars();if(shownAbn)renderAbn(shownAbn);if(shownTsu)renderTsu(shownTsu)}).observe(stage);
+
+/* ---------- 運行情報枠（LED風） ---------- */
+let ledAbn=false;
+function setBar(abn){ledAbn=abn;bar.className=abn?'abn':'';}
+const ledCv=$('#led'), ledCtx=ledCv.getContext('2d');
+const spriteCache={};
+// ドット1個分の絵（大きめに作って縮小して使うので、小さくてもなめらか）
+function getSprite(kind){
+  const key=(ledAbn?'r':'w')+kind;
+  if(spriteCache[key])return spriteCache[key];
+  const size=16, c=document.createElement('canvas');c.width=c.height=size;
+  const x=c.getContext('2d'), m=size/2;
+  if(kind==='off'){
+    x.fillStyle=ledAbn?'#240a0a':'#1c1c1c';
+    x.beginPath();x.arc(m,m,size*0.34,0,Math.PI*2);x.fill();
+  }else{
+    const col=ledAbn?'255,40,24':'255,255,255';
+    const g=x.createRadialGradient(m,m,0,m,m,m);
+    g.addColorStop(0,'rgba('+col+',1)');g.addColorStop(0.55,'rgba('+col+',1)');
+    g.addColorStop(0.8,'rgba('+col+',0.4)');g.addColorStop(1,'rgba('+col+',0)');
+    x.fillStyle=g;x.beginPath();x.arc(m,m,m,0,Math.PI*2);x.fill();
+  }
+  spriteCache[key]=c;return c;
+}
+// 文字を R行 のドットの絵に変換する（明るさは0〜255の段階）
+function buildMatrix(text,R){
+  const S=R>32?3:4, fs=R*S*0.84;
+  const c=document.createElement('canvas'), x=c.getContext('2d',{willReadFrequently:true});
+  const font='700 '+fs+'px "Noto Sans JP","Hiragino Sans","Yu Gothic","Meiryo",sans-serif';
+  x.font=font;
+  const w=Math.ceil(x.measureText(text).width)+S*2;
+  c.width=Math.min(w,30000);c.height=R*S;
+  x.font=font;x.textBaseline='middle';x.fillStyle='#fff';
+  x.fillText(text,S,R*S*0.54);
+  const cols=Math.ceil(c.width/S);
+  const img=x.getImageData(0,0,c.width,c.height).data;
+  const M=new Uint8Array(cols*R);
+  for(let cc=0;cc<cols;cc++){
+    for(let r=0;r<R;r++){
+      let sum=0;
+      for(let dy=0;dy<S;dy++)for(let dx=0;dx<S;dx++){
+        const xx=cc*S+dx; if(xx>=c.width)continue;
+        sum+=img[((r*S+dy)*c.width+xx)*4+3];
+      }
+      const cov=sum/(255*S*S);
+      M[cc*R+r]=cov<0.12?0:Math.round(Math.min(1,cov*1.35)*255);
+    }
+  }
+  return {M,cols};
+}
+// 文を表示する。収まれば左揃えで hold 秒、収まらなければスクロール
+// 縦画面で opt.rows（上段・下段）があれば2行で表示する
+const DOT_CSS=1.5;   // ドット1個の間隔（画面上の大きさ）。小さいほど細かい
+function ledPlay(text,opt){
+  const hold=opt.hold, speed=opt.speed||1, rowsTxt=opt.rows||null;
+  return new Promise(res=>{
+    let raf=0,done=false,lastKey=null;
+    const t0=performance.now();
+    let R,n,T,p,W,H,view,x0,mats,spd,bg;
+    const finish=()=>{if(done)return;done=true;cancelAnimationFrame(raf);infoRunner.cancel=null;res()};
+    infoRunner.cancel=finish;
+    const setup=()=>{
+      const dpr=window.devicePixelRatio||1;
+      W=Math.max(1,Math.round(ledCv.clientWidth*dpr));H=Math.max(1,Math.round(ledCv.clientHeight*dpr));
+      ledCv.width=W;ledCv.height=H;lastKey=null;
+      const cssH=ledCv.clientHeight, portrait=isPortrait();
+      const pitch=Math.max(DOT_CSS,2/dpr);                 // 画面の細かさが足りない端末でも、最低2画素
+      const rowsAll=Math.max(20,Math.round(cssH/pitch));
+      if(portrait&&rowsTxt){n=2;R=Math.max(12,Math.min(34,Math.floor((rowsAll-1)/2)))}
+      else{n=1;R=Math.max(20,Math.min(64,rowsAll))}
+      T=n*R+(n-1);
+      p=H/T;view=Math.max(1,Math.floor(W/p));x0=(W-view*p)/2;
+      mats=(n===2?rowsTxt:[text]).map(t=>{const m=buildMatrix(t,R);m.fits=m.cols<=view-1;return m});
+      spd=portrait?view*0.5*(+S.pspeed||1):Math.max(view*0.22,22)*speed;
+      // 消えているドットの格子は、最初に1回だけ描く
+      bg=document.createElement('canvas');bg.width=W;bg.height=H;
+      const bx=bg.getContext('2d'), offS=getSprite('off'), q=p*1.15, o=(q-p)/2;
+      for(let c=0;c<view;c++)for(let t=0;t<T;t++)bx.drawImage(offS,x0+c*p-o,t*p-o,q,q);
+    };
+    const draw=offs=>{
+      ledCtx.clearRect(0,0,W,H);
+      ledCtx.drawImage(bg,0,0);
+      const onS=getSprite('on'), q=p*1.3, o=(q-p)/2;
+      for(let c=0;c<view;c++){
+        const x=x0+c*p-o;
+        for(let t=0;t<T;t++){
+          const k=(n===2&&t>R)?1:0, r=t-k*(R+1);
+          if(r>=R)continue;
+          const m=mats[k], idx=c+offs[k];
+          if(idx<0||idx>=m.cols)continue;
+          const v=m.M[idx*R+r];
+          if(v){ledCtx.globalAlpha=v/255;ledCtx.drawImage(onS,x,t*p-o,q,q)}
+        }
+      }
+      ledCtx.globalAlpha=1;
+    };
+    setup();
+    const frame=now=>{
+      if(done)return;
+      const dpr=window.devicePixelRatio||1;
+      if(Math.round(ledCv.clientWidth*dpr)!==W||Math.round(ledCv.clientHeight*dpr)!==H)setup();
+      const el=(now-t0)/1000;
+      let allDone=true;
+      const offs=mats.map((m,k)=>{
+        if(m.fits){if(el<hold)allDone=false;return 0}
+        const cycle=(view-1)+m.cols, pos=el*spd;
+        if(pos<cycle)allDone=false;                       // 1回流し終わるまでは終わらない
+        // 2行表示の上段が流れる場合は、下段が終わるまで繰り返し流す
+        const q=(n===2&&k===0)?pos%cycle:pos;
+        return -(view-1)+Math.floor(q);
+      });
+      if(allDone){finish();return}
+      const key=offs.join(',');
+      if(key!==lastKey){draw(offs);lastKey=key}
+      raf=requestAnimationFrame(frame);
+    };
+    frame(performance.now());
+  });
+}
+async function playBlock(alive,kind,rows4){
+  setLabel(kind);setBar(true);
+  for(const get of rows4){
+    if(!alive())return;
+    const r=get();
+    if(!r)continue;
+    await ledPlay(r[1],{hold:4,speed:1,rows:[r[0],r[1]]});
+  }
+}
+async function infoLoop(alive){
+  while(alive()){
+    // 津波：運行情報を止めて、気象情報を流す
+    if(wx.tsu){await playBlock(alive,'wx',tsuRows(wx.tsu));continue}
+    setLabel('train');
+    if(!items.length){
+      setBar(false);
+      for(const p of NORMAL){
+        if(!alive())return;
+        await ledPlay(p.t,{hold:p.s,speed:1.7});
+      }
+    }else{
+      setBar(true);
+      for(const it of items.slice()){
+        if(wx.tsu)break;
+        const langs=[['ja',()=>it.ja],['hira',()=>hiraOf(it)],['en',()=>enOf(it)],['zh',()=>zhOf(it)]];
+        for(const [lg,get] of langs){
+          if(!alive())return;
+          const body=get();
+          await ledPlay(body,{hold:4,speed:1,rows:[topRow(it,lg),body]});
+        }
+      }
+    }
+    // 運行情報を流し終わったら、震度情報を流す
+    if(!alive())return;
+    if(!wx.tsu&&wx.eq.length){
+      for(const q of wx.eq.slice()){
+        if(!alive()||wx.tsu)break;
+        await playBlock(alive,'shindo',eqRows(q));
+      }
+    }
+  }
+}
+
+/* ---------- 広告枠 ---------- */
+function renderAd(s){
+  shownAbn=null;shownTsu=null;
+  adArea.innerHTML='';
+  if(s.kind==='image'){
+    const i=new Image();i.className='media';i.src=s.url;adArea.appendChild(i);
+  }else{
+    const v=document.createElement('video');v.className='media';v.src=s.url;v.muted=true;v.playsInline=true;v.autoplay=true;v.loop=s.sec>0;
+    adArea.appendChild(v);v.play().catch(()=>{});
+    return v;
+  }
+}
+function renderAbn(it){
+  shownAbn=it;shownTsu=null;
+  adArea.innerHTML='';
+  const d=document.createElement('div');
+  const W=adArea.clientWidth,H=adArea.clientHeight,land=W>H;
+  d.className='abn-screen'+(land?' land':'');
+  d.innerHTML=
+   '<div class="abnHead"><div class="mark">！</div>'+
+   '<div class="lname">'+esc(it.line.ja)+'</div>'+
+   '<div class="lstat">運行情報</div>'+
+   '<div class="lname en">'+esc(it.line.en)+'</div>'+
+   '<div class="lstat en">Train Information</div></div>'+
+   '<div class="abnBody"><p>'+esc(it.ja)+'</p><p>'+esc(hiraOf(it))+'</p><p>'+esc(enOf(it))+'</p><p>'+esc(zhOf(it))+'</p></div>';
+  adArea.appendChild(d);
+  const hw=land?W*0.4:W;
+  const q=(sel,fs)=>{d.querySelector(sel).style.fontSize=fs+'px'};
+  q('.mark',Math.min(H*(land?0.25:0.13),hw*0.4));
+  q('.lname:not(.en)',Math.min(H*(land?0.11:0.075),hw*0.92/Math.max(it.line.ja.length,4)));
+  q('.lstat:not(.en)',Math.min(H*(land?0.11:0.075),hw*0.92/4));
+  q('.lname.en',Math.min(H*(land?0.075:0.055),hw*0.95/(Math.max(it.line.en.length,8)*0.55)));
+  q('.lstat.en',Math.min(H*(land?0.075:0.055),hw*0.95/(17*0.55)));
+  const body=d.querySelector('.abnBody');
+  let fs=Math.min(H*0.05,W*0.055);body.style.fontSize=fs+'px';
+  while(body.scrollHeight>body.clientHeight+1&&fs>8){fs-=1;body.style.fontSize=fs+'px'}
+}
+function buildPlaylist(){
+  const abn=items.map(it=>({kind:'abn',it,sec:10}));
+  if(!items.length) return adScreens.slice();
+  if(S.mode==='ads') return adScreens.concat(abn);
+  return abn;
+}
+async function adLoop(alive){
+  let lastKey='';
+  while(alive()){
+    if(wx.tsu){
+      if(!shownTsu||shownTsu.key!==wx.tsu.key)renderTsu(wx.tsu);
+      await adRunner.sleep(3000);continue;
+    }
+    const list=buildPlaylist();
+    if(!list.length){
+      shownAbn=null;
+      adArea.innerHTML='<div class="ph">広告が未設定です。<br>画面を触ると右上に出る ⚙ から登録できます。</div>';
+      await adRunner.sleep(3000);continue;
+    }
+    for(const s of list){
+      if(!alive())return;
+      if(s.kind==='abn'){
+        const k='abn:'+s.it.key;
+        if(!(list.length===1&&k===lastKey&&shownAbn))renderAbn(s.it);
+        lastKey=k;
+        await adRunner.sleep(s.sec*1000);
+      }else{
+        lastKey='';
+        const v=renderAd(s);
+        if(v&&s.sec<=0){
+          await new Promise(res=>{
+            const t=setTimeout(res,600000);
+            v.onended=()=>{clearTimeout(t);res()};
+            adRunner.cancel=()=>{clearTimeout(t);res()};
+          });
+        }else{
+          await adRunner.sleep(Math.max(1,s.sec)*1000);
+        }
+      }
+    }
+  }
+}
+function restartAll(){
+  adRunner.start(adLoop);
+  infoRunner.start(infoLoop);
+}
+
+/* ---------- 広告ファイルの読み込み ---------- */
+let pdfPromise=null;
+function loadPdfJs(){
+  if(pdfPromise)return pdfPromise;
+  pdfPromise=new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';res(pdfjsLib)};
+    s.onerror=()=>rej(new Error('pdf.js load failed'));
+    document.head.appendChild(s);
+  });
+  return pdfPromise;
+}
+async function pdfToImages(file){
+  const lib=await loadPdfJs();
+  const pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise;
+  const out=[];
+  for(let p=1;p<=Math.min(pdf.numPages,30);p++){
+    const page=await pdf.getPage(p);
+    const v0=page.getViewport({scale:1});
+    const vp=page.getViewport({scale:Math.min(3,1600/v0.width)});
+    const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+    const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+    out.push(URL.createObjectURL(blob));
+  }
+  return out;
+}
+async function rebuildAds(){
+  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+  const out=[];
+  for(let i=0;i<10;i++){
+    const sl=S.slots[i];if(!sl)continue;
+    let rec=null;try{rec=await idbGet('slot'+i)}catch(e){}
+    if(!rec)continue;
+    const sec=Number(S.secs[i]);
+    if(sl.type==='pdf'){
+      try{(await pdfToImages(rec)).forEach(u=>{urls.push(u);out.push({kind:'image',url:u,sec:sec>0?sec:10})})}catch(e){console.warn(e)}
+    }else{
+      const u=URL.createObjectURL(rec);urls.push(u);
+      out.push({kind:sl.type,url:u,sec:sl.type==='image'?(sec>0?sec:10):sec});
+    }
+  }
+  adScreens=out;
+}
+
+/* ---------- 設定画面 ---------- */
+function kindOf(f){
+  const n=f.name.toLowerCase();
+  if(f.type.startsWith('image/')||/\.(jpe?g|png|gif|webp|bmp)$/.test(n))return 'image';
+  if(f.type.startsWith('video/')||/\.(mp4|webm|mov|m4v)$/.test(n))return 'video';
+  if(f.type==='application/pdf'||n.endsWith('.pdf'))return 'pdf';
+  return null;
+}
+function renderSlots(){
+  const box=$('#slotBox');box.innerHTML='';
+  for(let i=0;i<10;i++){
+    const sl=S.slots[i];
+    const row=document.createElement('div');row.className='row';row.dataset.i=i;
+    row.innerHTML='<b>'+(i+1)+'番目</b><span class="fn">'+(sl?esc(sl.name):'（未設定）')+'</span>'+
+      '<button data-a="pick">ファイル選択</button><button data-a="del"'+(sl?'':' disabled')+'>削除</button>'+
+      '<label>秒 <input type="number" min="0" max="600" value="'+S.secs[i]+'" data-a="sec"></label>';
+    box.appendChild(row);
+  }
+}
+$('#slotBox').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const i=+b.closest('.row').dataset.i;
+  if(b.dataset.a==='pick') pickFile(i);
+  if(b.dataset.a==='del') delFile(i);
+});
+$('#slotBox').addEventListener('change',e=>{
+  if(e.target.dataset.a==='sec'){const i=+e.target.closest('.row').dataset.i;S.secs[i]=Math.max(0,Math.min(600,+e.target.value||0));save()}
+});
+function pickFile(i){
+  const inp=document.createElement('input');inp.type='file';
+  inp.accept='image/*,video/*,application/pdf,.pdf';
+  inp.onchange=async()=>{
+    const f=inp.files[0];if(!f)return;
+    const t=kindOf(f);
+    if(!t){alert('このファイルは表示できません。\nWord（.doc/.docx）などは、PDFか画像にしてから登録してください。');return}
+    try{await idbPut('slot'+i,f)}catch(e){alert('保存できませんでした：'+e.message);return}
+    S.slots[i]={name:f.name,type:t};save();renderSlots();
+  };
+  inp.click();
+}
+async function delFile(i){
+  try{await idbDel('slot'+i)}catch(e){}
+  S.slots[i]=null;save();renderSlots();
+}
+function fillSettings(){
+  renderSlots();
+  document.querySelectorAll('input[name=mode]').forEach(r=>r.checked=(r.value===S.mode));
+  $('#topPct').value=S.top;$('#botPct').value=S.bottom;$('#pSpeed').value=S.pspeed;
+  fillWxSelects();
+  $('#tsuArea').value=S.tsuArea;$('#eqArea').value=S.eqArea;$('#eqMin').value=S.eqMin;$('#eqMinutes').value=S.eqMinutes;$('#wxForce').value=S.wxForce;
+  $('#wxStatus').textContent=wxStatus;
+  $('#keyChallenge').value=S.keys.challenge;
+  $('#force').value=S.force;
+  $('#operator').value=S.operator||'';
+  $('#status').textContent=statusText;
+  refreshConv();
+}
+function readSettings(){
+  const m=document.querySelector('input[name=mode]:checked');if(m)S.mode=m.value;
+  S.top=Math.max(0,Math.min(40,+$('#topPct').value||0));
+  S.bottom=Math.max(0,Math.min(40,+$('#botPct').value||0));
+  S.pspeed=Math.max(0.3,Math.min(3,+$('#pSpeed').value||1));
+  if($('#tsuArea').options.length){S.tsuArea=$('#tsuArea').value;S.eqArea=$('#eqArea').value;S.eqMin=+$('#eqMin').value;S.eqMinutes=Math.max(5,Math.min(180,+$('#eqMinutes').value||30));S.wxForce=$('#wxForce').value}
+  S.endpoint='challenge';
+  S.keys.challenge=$('#keyChallenge').value.trim();
+  S.force=$('#force').value;
+  S.operator=$('#operator').value.trim();
+  save();
+}
+// 入力するたびに自動で保存（「保存して戻る」を押し忘れても消えない）
+['change','input'].forEach(ev=>$('#settings').addEventListener(ev,e=>{if(!e.target.closest('#slotBox'))readSettings()}));
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+function openSettings(){fillSettings();$('#settings').classList.add('open')}
+async function closeSettings(){
+  readSettings();
+  $('#settings').classList.remove('open');
+  applyLayout();
+  await rebuildAds();
+  lastSig='';wxSig='';
+  await poll();
+  await pollWx();
+  restartAll();
+}
+$('#btnClose').onclick=closeSettings;
+$('#btnFull').onclick=()=>{const e=document.documentElement;(e.requestFullscreen||e.webkitRequestFullscreen||(()=>{})).call(e);wake()};
+$('#btnDbg').onclick=async()=>{
+  readSettings();
+  const out=$('#dbg');out.style.display='block';out.textContent='取得中…';
+  try{
+    const raw=await fetchRaw();
+    const ops=[...new Set(raw.map(x=>x['odpt:operator']||'?'))].join(', ');
+    const sorted=raw.slice().sort((a,b)=>(matchLine(b)?1:0)-(matchLine(a)?1:0));
+    out.textContent='探した事業者ID：'+operatorId()+'\n全 '+raw.length+' 件（事業者：'+ops+'）\n'+sorted.map(x=>{
+      const r=x['odpt:railway']||x['owl:sameAs']||'?';
+      const t=(x['odpt:trainInformationText']||{}).ja||'';
+      const s=x['odpt:trainInformationStatus'];
+      const st=s?(typeof s==='string'?s:(s.ja||JSON.stringify(s))):'（見出しなし）';
+      return (matchLine(x)?'★ ':(exclLine(x)?'✕ ':'　 '))+r+' ［'+st+'］ 英語：'+(((x['odpt:trainInformationText']||{}).en||'').trim()?'あり':'なし')+'\n　　'+t.slice(0,80);
+    }).join('\n');
+  }catch(e){out.textContent='エラー：'+e.message+'\n（キーの入力ミス、または接続先の選び間違いの可能性があります）'}
+};
+function endApp(){
+  adRunner.stop();infoRunner.stop();
+  $('#settings').classList.remove('open');
+  if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen();
+  $('#endScreen').classList.add('open');
+  try{window.close()}catch(e){}
+}
+$('#btnEnd').onclick=()=>{if(confirm('表示を終了しますか？'))endApp()};
+$('#btnRestart').onclick=()=>location.reload();
+
+/* ---------- 気象（津波・地震） ---------- */
+const P2P='https://api.p2pquake.net/v2/history';
+// 気象庁の津波予報区（66区域）
+const TSU_GROUPS=[
+ ['北海道',['オホーツク海沿岸','北海道太平洋沿岸東部','北海道太平洋沿岸中部','北海道太平洋沿岸西部','北海道日本海沿岸北部','北海道日本海沿岸南部']],
+ ['青森県',['陸奥湾','青森県日本海沿岸','青森県太平洋沿岸']],
+ ['東北（青森県を除く）',['岩手県','宮城県','福島県','秋田県','山形県']],
+ ['関東・東海・甲信越・北陸',['茨城県','千葉県九十九里・外房','千葉県内房','東京湾内湾','伊豆諸島','小笠原諸島','相模湾・三浦半島','静岡県','愛知県外海','伊勢・三河湾','三重県南部','新潟県上中下越','佐渡','富山県','石川県能登','石川県加賀','福井県']],
+ ['近畿',['京都府','兵庫県北部','兵庫県瀬戸内海沿岸','淡路島南部','大阪府','和歌山県']],
+ ['中国',['鳥取県','島根県出雲・石見','隠岐','岡山県','広島県','山口県瀬戸内海沿岸','山口県日本海沿岸']],
+ ['四国',['香川県','愛媛県瀬戸内海沿岸','愛媛県宇和海沿岸','徳島県','高知県']],
+ ['九州・沖縄',['福岡県瀬戸内海沿岸','福岡県日本海沿岸','佐賀県北部','長崎県西方','壱岐・対馬','有明・八代海','熊本県天草灘沿岸','大分県瀬戸内海沿岸','大分県豊後水道沿岸','宮崎県','鹿児島県東部','鹿児島県西部','種子島・屋久島地方','奄美群島・トカラ列島','沖縄本島地方','宮古島・八重山地方','大東島地方']]
+];
+const TSU_METRO=['東京湾内湾','千葉県内房','千葉県九十九里・外房','相模湾・三浦半島'];
+// 気象庁の震度情報で使う区域（都道府県ごと）
+const EQ_AREAS={
+ '北海道':['石狩地方北部','石狩地方中部','石狩地方南部','後志地方北部','後志地方東部','後志地方西部','空知地方北部','空知地方中部','空知地方南部','渡島地方北部','渡島地方東部','渡島地方西部','檜山地方','北海道奥尻島','胆振地方西部','胆振地方中東部','日高地方西部','日高地方中部','日高地方東部','上川地方北部','上川地方中部','上川地方南部','留萌地方中北部','留萌地方南部','宗谷地方北部','宗谷地方南部','北海道利尻礼文','網走地方','北見地方','紋別地方','十勝地方北部','十勝地方中部','十勝地方南部','釧路地方北部','釧路地方中南部','根室地方北部','根室地方中部','根室地方南部'],
+ '青森県':['青森県津軽北部','青森県津軽南部','青森県三八上北','青森県下北'],
+ '岩手県':['岩手県沿岸北部','岩手県沿岸南部','岩手県内陸北部','岩手県内陸南部'],
+ '宮城県':['宮城県北部','宮城県中部','宮城県南部'],
+ '秋田県':['秋田県沿岸北部','秋田県沿岸南部','秋田県内陸北部','秋田県内陸南部'],
+ '山形県':['山形県庄内','山形県最上','山形県村山','山形県置賜'],
+ '福島県':['福島県中通り','福島県浜通り','福島県会津'],
+ '茨城県':['茨城県北部','茨城県南部'],
+ '栃木県':['栃木県北部','栃木県南部'],
+ '群馬県':['群馬県北部','群馬県南部'],
+ '埼玉県':['埼玉県北部','埼玉県南部','埼玉県秩父'],
+ '千葉県':['千葉県北東部','千葉県北西部','千葉県南部'],
+ '東京都':['東京都２３区','東京都多摩東部','東京都多摩西部','伊豆大島','新島','神津島','三宅島','八丈島','小笠原'],
+ '神奈川県':['神奈川県東部','神奈川県西部'],
+ '新潟県':['新潟県上越','新潟県中越','新潟県下越','新潟県佐渡'],
+ '富山県':['富山県東部','富山県西部'],
+ '石川県':['石川県能登','石川県加賀'],
+ '福井県':['福井県嶺北','福井県嶺南'],
+ '山梨県':['山梨県東部・富士五湖','山梨県中・西部'],
+ '長野県':['長野県北部','長野県中部','長野県南部'],
+ '岐阜県':['岐阜県飛騨','岐阜県美濃東部','岐阜県美濃中西部'],
+ '静岡県':['静岡県伊豆','静岡県東部','静岡県中部','静岡県西部'],
+ '愛知県':['愛知県東部','愛知県西部'],
+ '三重県':['三重県北部','三重県中部','三重県南部'],
+ '滋賀県':['滋賀県北部','滋賀県南部'],
+ '京都府':['京都府北部','京都府南部'],
+ '大阪府':['大阪府北部','大阪府南部'],
+ '兵庫県':['兵庫県北部','兵庫県南東部','兵庫県南西部','兵庫県淡路島'],
+ '奈良県':['奈良県'],
+ '和歌山県':['和歌山県北部','和歌山県南部'],
+ '鳥取県':['鳥取県東部','鳥取県中部','鳥取県西部'],
+ '島根県':['島根県東部','島根県西部','島根県隠岐'],
+ '岡山県':['岡山県北部','岡山県南部'],
+ '広島県':['広島県北部','広島県南東部','広島県南西部'],
+ '山口県':['山口県北部','山口県東部','山口県中部','山口県西部'],
+ '徳島県':['徳島県北部','徳島県南部'],
+ '香川県':['香川県東部','香川県西部'],
+ '愛媛県':['愛媛県東予','愛媛県中予','愛媛県南予'],
+ '高知県':['高知県東部','高知県中部','高知県西部'],
+ '福岡県':['福岡県福岡','福岡県北九州','福岡県筑豊','福岡県筑後'],
+ '佐賀県':['佐賀県北部','佐賀県南部'],
+ '長崎県':['長崎県北部','長崎県南西部','長崎県島原半島','長崎県対馬','長崎県壱岐','長崎県五島'],
+ '熊本県':['熊本県阿蘇','熊本県熊本','熊本県球磨','熊本県天草・芦北'],
+ '大分県':['大分県北部','大分県中部','大分県南部','大分県西部'],
+ '宮崎県':['宮崎県北部平野部','宮崎県北部山沿い','宮崎県南部平野部','宮崎県南部山沿い'],
+ '鹿児島県':['鹿児島県薩摩','鹿児島県大隅','鹿児島県十島村','鹿児島県甑島','鹿児島県種子島','鹿児島県屋久島','鹿児島県奄美北部','鹿児島県奄美南部'],
+ '沖縄県':['沖縄県本島北部','沖縄県本島中南部','沖縄県久米島','沖縄県大東島','沖縄県宮古島','沖縄県石垣島','沖縄県与那国島','沖縄県西表島']
+};
+const PREF_OF={};Object.keys(EQ_AREAS).forEach(pf=>EQ_AREAS[pf].forEach(a=>PREF_OF[a]=pf));
+const EQ_MIN_OPTS=[[10,'震度1以上'],[20,'震度2以上'],[30,'震度3以上'],[40,'震度4以上（初期設定）'],[45,'震度5弱以上'],[50,'震度5強以上'],[55,'震度6弱以上'],[60,'震度6強以上'],[70,'震度7']];
+function fillWxSelects(){
+  const t=$('#tsuArea'); if(t.options.length)return;
+  const opt=(v,l)=>'<option value="'+esc(v)+'">'+esc(l)+'</option>';
+  t.innerHTML='<optgroup label="まとめて選ぶ">'+opt('metro','首都圏沿岸（東京湾内湾・千葉県内房・千葉県九十九里・外房・相模湾・三浦半島）')+opt('all','全国（すべての津波予報区）')+'</optgroup>'+
+    TSU_GROUPS.map(g=>'<optgroup label="'+esc(g[0])+'">'+g[1].map(a=>opt(a,a)).join('')+'</optgroup>').join('');
+  $('#eqArea').innerHTML=Object.keys(EQ_AREAS).map(pf=>'<optgroup label="'+esc(pf)+'">'+EQ_AREAS[pf].map(a=>opt(a,a)).join('')+'</optgroup>').join('');
+  $('#eqMin').innerHTML=EQ_MIN_OPTS.map(o=>opt(o[0],o[1])).join('');
+}
+const tsuSelected=()=>S.tsuArea==='all'?null:(S.tsuArea==='metro'?TSU_METRO:[S.tsuArea]);
+
+const TSU_GRADE={
+ MajorWarning:{rank:4,ja:'大津波警報',hira:'おおつなみけいほう',en:'Major Tsunami Warning',zh:'大海啸警报',
+  act:'ただちに高台や避難ビルなど安全な場所へ避難してください。',
+  enFb:'A Major Tsunami Warning has been issued. Evacuate immediately to high ground or a tall building.',
+  zhFb:'已发布大海啸警报。请立即撤离到高地或高层建筑。'},
+ Warning:{rank:3,ja:'津波警報',hira:'つなみけいほう',en:'Tsunami Warning',zh:'海啸警报',
+  act:'ただちに海岸から離れ、高台や避難ビルなど安全な場所へ避難してください。',
+  enFb:'A Tsunami Warning has been issued. Move away from the coast immediately to high ground or a tall building.',
+  zhFb:'已发布海啸警报。请立即远离海岸，前往高地或高层建筑。'},
+ Watch:{rank:2,ja:'津波注意報',hira:'つなみちゅういほう',en:'Tsunami Advisory',zh:'海啸注意报',
+  act:'海の中や海岸付近は危険です。海から上がって、海岸から離れてください。',
+  enFb:'A Tsunami Advisory has been issued. Get out of the sea and stay away from the coast.',
+  zhFb:'已发布海啸注意报。请离开海面，远离海岸。'},
+ Unknown:{rank:1,ja:'津波情報',hira:'つなみじょうほう',en:'Tsunami Information',zh:'海啸信息',
+  act:'今後の情報に注意してください。',
+  enFb:'Tsunami information has been issued. Please follow official instructions.',
+  zhFb:'已发布海啸信息。请遵从官方指示。'}
+};
+const fw2h=s=>String(s).replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0));
+function heightJa(mh){
+  if(!mh)return '';
+  let d=String(mh.description||'').trim();
+  const M={'Huge':'巨大','High':'高い','Over 10m':'10m超','Less than 0.2m':'0.2m未満'};
+  if(M[d])d=M[d];
+  if(!d&&mh.value!=null)d=mh.value+'m';
+  return fw2h(d);
+}
+function arriveJa(a){
+  const f=a.firstHeight||{}, c=String(f.condition||'').trim();
+  const CM={'Immediate tsunami arrival predicted':'ただちに津波が来襲すると予測','Tsunami arrival in progress (estimated)':'津波はすでに到達していると推測','First wave arrival confirmed':'第1波の到達を確認'};
+  if(a.immediate&&!c)return 'ただちに津波が来襲すると予測';
+  if(c)return CM[c]||c;
+  const m=String(f.arrivalTime||'').match(/(\d{1,2}):(\d{2})/);
+  return m?('第1波の到達予想は'+(+m[1])+'時'+m[2]+'分'):'';
+}
+function buildTsu(areas,key){
+  let top=null;const parts=[];
+  for(const a of areas){
+    const g=TSU_GRADE[a.grade]||TSU_GRADE.Unknown;
+    if(!top||g.rank>top.rank)top=g;
+    const hj=heightJa(a.maxHeight);
+    const det=[g.ja,hj&&('予想の高さ'+hj),arriveJa(a)].filter(Boolean).join('、');
+    parts.push(a.name+'（'+det+'）');
+  }
+  return {key,ja:top.ja+'が発表されています。'+parts.join('、')+'。'+top.act,
+    top:{ja:top.ja,hira:top.hira,en:top.en,zh:top.zh},enFb:top.enFb,zhFb:top.zhFb};
+}
+const jstMs=s=>{const m=String(s||'').match(/(\d{4})[\/-](\d\d)[\/-](\d\d)[ T](\d\d):(\d\d):?(\d\d)?/);return m?Date.parse(m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+':'+m[5]+':'+(m[6]||'00')+'+09:00'):NaN};
+function parseTsu(list){
+  const ev=(list||[]).find(e=>e&&e.code===552);
+  if(!ev||ev.cancelled)return null;
+  const t=jstMs((ev.issue&&ev.issue.time)||ev.time);
+  if(!isNaN(t)&&Date.now()-t>24*3600*1000)return null;       // 古すぎる情報は使わない
+  const sel=tsuSelected();
+  const areas=(ev.areas||[]).filter(a=>!sel||sel.includes(a.name));
+  if(!areas.length)return null;
+  return buildTsu(areas,'tsu-'+(ev.id||ev.time));
+}
+const SC_JA={10:'1',20:'2',30:'3',40:'4',45:'5弱',50:'5強',55:'6弱',60:'6強',70:'7'};
+const SC_HIRA={'1':'いち','2':'に','3':'さん','4':'よん','5弱':'ごじゃく','5強':'ごきょう','6弱':'ろくじゃく','6強':'ろっきょう','7':'なな'};
+const SC_EN={'1':'1','2':'2','3':'3','4':'4','5弱':'5 Lower','5強':'5 Upper','6弱':'6 Lower','6強':'6 Upper','7':'7'};
+const normA=s=>fw2h(String(s||''));
+function eqScaleFor(ev){
+  const pts=ev.points||[], A=normA(S.eqArea), pref=PREF_OF[S.eqArea];
+  let m=-1;
+  for(const p of pts)if(p.isArea&&normA(p.addr)===A)m=Math.max(m,p.scale);
+  if(m>0)return {scale:m,label:S.eqArea};
+  for(const p of pts)if(p.pref===pref&&p.scale>0)m=Math.max(m,p.scale);   // 観測点だけの情報は、同じ県の最大震度
+  return m>0?{scale:m,label:pref+'内'}:null;
+}
+function parseEq(list){
+  const groups=new Map(), now=Date.now();
+  for(const ev of (list||[])){
+    if(!ev||ev.code!==551||!ev.earthquake)continue;
+    const et=ev.earthquake.time, t=jstMs(et);
+    if(isNaN(t)||now-t>S.eqMinutes*60000)continue;
+    const sc=eqScaleFor(ev);
+    const g=groups.get(et)||{t,et,scale:-1,label:S.eqArea,hypo:null,tsu:'Unknown'};
+    if(sc&&sc.scale>=g.scale){g.scale=sc.scale;g.label=sc.label}
+    const hp=ev.earthquake.hypocenter;
+    if(!g.hypo&&hp&&hp.name)g.hypo=hp;                       // 新しい情報（先に出てくる）を優先
+    const dt=ev.earthquake.domesticTsunami;
+    if(g.tsu==='Unknown'&&dt&&dt!=='Unknown')g.tsu=dt;
+    groups.set(et,g);
+  }
+  return [...groups.values()].filter(g=>g.scale>=Math.min(S.eqMin,45)&&(g.scale===46?45:g.scale)>=S.eqMin).sort((a,b)=>b.t-a.t).slice(0,3).map(g=>buildEq(g));
+}
+function buildEq(g){
+  const sc=SC_JA[g.scale===46?45:g.scale]||'?', m=String(g.et).match(/(\d\d):(\d\d)/);
+  const hh=m?(+m[1]):'', mm=m?m[2]:'';
+  let ja=hh+'時'+mm+'分ごろ、'+g.label+'で震度'+sc+'を観測する地震がありました。';
+  const hp=g.hypo;
+  if(hp){
+    const bits=[];
+    if(hp.name)bits.push('震源は'+hp.name);
+    if(hp.magnitude>=0)bits.push('地震の規模（マグニチュード）は'+Number(hp.magnitude).toFixed(1));
+    if(hp.depth===0)bits.push('深さはごく浅い');else if(hp.depth>0)bits.push('深さは約'+hp.depth+'キロ');
+    if(bits.length)ja+=bits.join('、')+'です。';
+  }
+  const TS={None:'この地震による津波の心配はありません。',Checking:'津波の有無を調査中です。',NonEffective:'若干の海面変動があるかもしれませんが、被害の心配はありません。',Watch:'津波注意報が発表されています。',Warning:'津波に関する情報が発表されています。'};
+  ja+=TS[g.tsu]||'';
+  return {key:'eq-'+g.et,ja,label:g.label,sc,
+    enFb:'An earthquake of seismic intensity '+SC_EN[sc]+' was observed in '+g.label+'.',
+    zhFb:g.label+'观测到震度'+sc+'的地震。'};
+}
+// 画面に流す4つ（日本語→ひらがな→英語→中国語）：[上段, 本文]
+const enBody=o=>enStore[o.ja]||o.enFb, zhBody=o=>zhStore[o.ja]||o.zhFb;
+const tsuRows=t=>[()=>[t.top.ja,t.ja],()=>[t.top.hira,hiraStr(t.ja)],()=>[t.top.en,enBody(t)],()=>[t.top.zh,zhBody(t)]];
+const eqRows=q=>[
+ ()=>['震度'+q.sc+'　'+q.label,q.ja],
+ ()=>['しんど'+(SC_HIRA[q.sc]||q.sc)+'　'+hiraStr(q.label),hiraStr(q.ja)],
+ ()=>['Seismic Intensity '+(SC_EN[q.sc]||q.sc),enBody(q)],
+ ()=>zhStore[q.ja]?['震度'+q.sc,zhStore[q.ja]]:null];   // 中国語が取れていなければ飛ばす
+async function prepText(ja,extra){
+  const k='w'+ja;if(inflight.has(k))return;inflight.add(k);
+  try{
+    for(const s of [ja].concat(extra||[]))await hiraFor(s);
+    if(!enStore[ja]){try{enStore[ja]=await translateText(ja,'ja|en');saveStore('signage.en',enStore);trState='成功'}catch(e){console.warn(e);trState='失敗：'+e.message}refreshConv()}
+    if(!zhStore[ja]){try{zhStore[ja]=await translateText(ja,'ja|zh-CN');saveStore('signage.zh',zhStore);trState='成功'}catch(e){console.warn(e);trState='失敗：'+e.message}refreshConv()}
+  }finally{inflight.delete(k)}
+  if(shownTsu&&wx.tsu&&wx.tsu.ja===ja)renderTsu(wx.tsu);
+}
+const demoCache={};
+function demoWx(mode){
+  const ck=mode+'|'+S.eqArea;
+  return demoCache[ck]||(demoCache[ck]=demoWx0(mode));
+}
+function demoWx0(mode){
+  const nowJ=new Date(Date.now()+9*3600000).toISOString();   // 日本時間の「いま」
+  if(mode.startsWith('tsu-')){
+    const g={major:'MajorWarning',warn:'Warning',watch:'Watch'}[mode.slice(4)]||'Warning';
+    const hgt=g==='Watch'?'1m':'3m';
+    return {tsu:buildTsu([
+      {name:'東京湾内湾',grade:g,immediate:true,maxHeight:{description:hgt}},
+      {name:'相模湾・三浦半島',grade:g,immediate:false,firstHeight:{arrivalTime:nowJ.slice(0,11)+'06:42:00'},maxHeight:{description:hgt}}],'demo-'+mode),eq:[]};
+  }
+  const sc=mode==='eq5s'?50:40;
+  const et=nowJ.slice(0,10).replace(/-/g,'/')+' '+nowJ.slice(11,19);
+  return {tsu:null,eq:[buildEq({t:Date.now(),et,scale:sc,label:S.eqArea,hypo:{name:'千葉県東方沖',magnitude:5.8,depth:30},tsu:'None'})]};
+}
+async function getJson(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function pollWx(){
+  let next;
+  try{
+    if(S.wxForce&&S.wxForce!=='auto')next=demoWx(S.wxForce);
+    else{
+      const r=await Promise.all([getJson(P2P+'?codes=552&limit=3'),getJson(P2P+'?codes=551&limit=40')]);
+      next={tsu:parseTsu(r[0]),eq:parseEq(r[1])};
+    }
+    wxStatus='最終取得 '+new Date().toLocaleTimeString('ja-JP')+'（津波：'+(next.tsu?next.tsu.top.ja:'なし')+'、震度情報：'+next.eq.length+'件）';
+  }catch(e){
+    wxStatus='気象情報を取得できませんでした：'+e.message+'（直前の状態を続けます）';
+    const el=$('#wxStatus');if(el)el.textContent=wxStatus;
+    return;
+  }
+  const el=$('#wxStatus');if(el)el.textContent=wxStatus;
+  applyWx(next);
+}
+function applyWx(next){
+  const sig=next.tsu?'T'+next.tsu.key+'|'+next.tsu.ja:'';
+  wx=next;
+  if(!wx.tsu)shownTsu=null;
+  if(wx.tsu)prepText(wx.tsu.ja);
+  wx.eq.forEach(q=>prepText(q.ja,[q.label]));
+  if(sig!==wxSig){wxSig=sig;restartAll()}
+}
+// 広告枠の津波画面（運行情報の異常画面と同じつくり）
+const TSU_SVG='<svg viewBox="0 0 100 90" xmlns="http://www.w3.org/2000/svg"><path d="M50 5 L96 84 H4 Z" fill="#ffd600" stroke="#111" stroke-width="5" stroke-linejoin="round"/><path d="M13 77 C13 58 22 44 38 37 C47 33 57 36 60 44 C54 41 48 43 47 49 C46 55 52 59 60 58 L60 77 Z" fill="#111"/><path d="M63 77 V64 H80 V77 Z" fill="#111"/><path d="M60 65 L71.5 53 L83 65 Z" fill="#111"/><rect x="68" y="69" width="5" height="8" fill="#ffd600"/><rect x="75" y="67" width="3.5" height="4" fill="#ffd600"/></svg>';
+function renderTsu(t){
+  shownTsu=t;shownAbn=null;
+  adArea.innerHTML='';
+  const W=adArea.clientWidth,H=adArea.clientHeight,land=W>H;
+  const d=document.createElement('div');d.className='abn-screen'+(land?' land':'');
+  const body=[t.ja,hiraStr(t.ja),enBody(t),zhBody(t)];
+  d.innerHTML='<div class="abnHead"><div class="tmark">'+TSU_SVG+'</div>'+
+    '<div class="lname">'+esc(t.top.ja)+'</div><div class="lname">'+esc(t.top.hira)+'</div>'+
+    '<div class="lname en">'+esc(t.top.en)+'</div><div class="lname">'+esc(t.top.zh)+'</div></div>'+
+    '<div class="abnBody">'+body.map(b=>'<p>'+esc(b)+'</p>').join('')+'</div>';
+  adArea.appendChild(d);
+  const hw=land?W*0.4:W, qs=s=>d.querySelectorAll(s);
+  d.querySelector('.tmark').style.height=Math.min(H*(land?0.3:0.14),hw*0.4)+'px';
+  qs('.lname:not(.en)').forEach((e,i)=>{const s=[t.top.ja,t.top.hira,'',t.top.zh];e.style.fontSize=Math.min(H*(land?0.1:0.052),hw*0.94/Math.max(e.textContent.length,4))+'px'});
+  qs('.lname.en').forEach(e=>e.style.fontSize=Math.min(H*(land?0.085:0.046),hw*0.97/(Math.max(e.textContent.length,8)*0.55))+'px');
+  const bd=d.querySelector('.abnBody');
+  let fs=Math.min(H*0.05,W*0.055);bd.style.fontSize=fs+'px';
+  while(bd.scrollHeight>bd.clientHeight+1&&fs>8){fs-=1;bd.style.fontSize=fs+'px'}
+}
+
+/* ---------- 歯車ボタン（触ると数秒だけ出る） ---------- */
+const gear=$('#gear');let gt=null;
+function showGear(){gear.classList.add('show');clearTimeout(gt);gt=setTimeout(()=>gear.classList.remove('show'),3500)}
+['pointerdown','mousemove','touchstart'].forEach(ev=>document.addEventListener(ev,showGear,{passive:true}));
+gear.onclick=openSettings;
+document.addEventListener('keydown',e=>{if(e.key==='s'||e.key==='S'){if(!$('#settings').classList.contains('open'))openSettings()}});
+
+/* ---------- 画面を消さない ---------- */
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator)wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wake()});
+
+/* ---------- 起動 ---------- */
+(async function init(){
+  applyLayout();
+  restartAll();
+  wake();
+  if(!S.keys.challenge&&S.force==='auto')openSettings();
+  await rebuildAds();
+  await poll();
+  restartAll();
+  setInterval(poll,60000);
+  pollWx();setInterval(pollWx,30000);
+})();
+</script>
+</body>
+</html>
