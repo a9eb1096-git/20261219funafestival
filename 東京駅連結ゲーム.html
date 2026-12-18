@@ -137,7 +137,7 @@ function newGame(){
   G={t:0,phase:'arrive',ph:0,x:-25,v:0,dist:0,view:'A',
     delay:rnd(conf.delay),build:rnd(conf.build),brake:2*rnd([1-k,1+k]),yawa:rnd(conf.yawa),choi:rnd(conf.choi),limit:conf.limit[0],
     cmd:'stop',acting:'stop',queue:[],held:null,idle:0,say:0,braking:0,moving:false,connected:false,off:0,
-    red:false,white:false,black:false,buzz:[],nag:0,whiteT:0};
+    door:0,red:false,white:false,black:false,buzz:[],nag:0,whiteT:0};
   msg('列車が接近します。赤色灯を点けて、蓋を閉じてください');lamp('');
   $('panel').hidden=true;$('after').hidden=true;$('cmds').hidden=true;$('again').textContent='再度プレイする';$('end').hidden=false;$('stage').classList.remove('shake');
 }
@@ -203,8 +203,11 @@ function step(dt){
   case 'maint':if(since()>=5){msg('（運転士）機器整備終了');phase('white')}break;
   case 'white':
       if(G.white){
-        if(open){if(G.t-G.whiteT>=2)msg('蓋を閉じ忘れているよ')}
-        else if(G.t-G.whiteT>=8){msg('列車が発車します');G.v=0;phase('depart')}
+        const el=G.t-G.whiteT;
+        G.door=Math.max(0,Math.min(1,(el-2)/2,(11-el)/2));
+        if(open){if(el>=2&&G.door===0)msg('蓋を閉じ忘れているよ')}
+        else if(el>=11){msg('列車が発車します');G.v=0;phase('depart')}
+        else msg('')
       }else if(since()>=10)msg('白色灯を点灯させてね');
       break;
   case 'depart':G.v=Math.min(12,G.v+1.0*dt);{const d=G.v*dt;G.x+=d;G.off+=d;G.dist+=d;if(Math.floor(G.dist/10)!==Math.floor((G.dist-d)/10)&&G.x-PITCH*CARS<130)sndClack()}
@@ -237,11 +240,38 @@ function draw(){
   const car=(im,left)=>{if(left>800||left+w<0||!im.naturalWidth)return;c.drawImage(im,left,rail-w*im.naturalHeight/im.naturalWidth+1,w+.5,w*im.naturalHeight/im.naturalWidth)};
   const k=s/(800/30);
   for(let i=CARS-1;i>0;i--){const right=X(G.x-PITCH*i+GAP),gw=GAP*s;hood(right-gw,gw,rail,k)}
-  for(let i=CARS-1;i>=0;i--){const left=X(G.x-PITCH*i-LEN);car(i===0?img.lead:i===CARS-1?img.rear:img.mid,left)}
+  for(let i=CARS-1;i>=0;i--){const left=X(G.x-PITCH*i-LEN);car(i===0?img.lead:i===CARS-1?img.rear:img.mid,left);if(G.door>0)doors(i===0?'lead':i===CARS-1?'rear':'mid',left,rail,w,G.door)}
   const off=G.connected?G.off:0,rf=X(115+off)-7*k;
   car(img.rear,rf);
+  /* B編成は最初から開いていて、A編成と同時に閉まる */
+  const openB=G.white?Math.max(0,Math.min(1,(11-(G.t-G.whiteT))/2)):1;
+  if(openB>0)doors('rear',rf,rail,w,openB);
   coupler(X(G.x),rail,k,true);
   coupler(X(115+off),rail,k,false);
+}
+/* 客用ドア（手前側のみ）と側灯。座標は切り抜き写真上の画素 */
+const DOORS={
+  lead:{src:1910,h:364,list:[[1384,81,99,180,-1]],lamp:[1281,88]},
+  rear:{src:1910,h:364,list:[[1910-1483,81,99,180,1]],lamp:[1910-1281,88]},
+  mid:{src:1866,h:393,list:[[36,108,99,180,1],[1559,111,96,178,-1]],lamp:[230.5,114.5]}};
+function doors(type,left,rail,w,open){
+  const d=DOORS[type],im=img[type],k=w/d.src,top=rail-d.h*k+1,n=im.naturalWidth/d.src;
+  for(const [x,y,dw,dh,dir] of d.list){
+    const X0=left+x*k,Y0=top+y*k,W=dw*k,H=dh*k;
+    c.save();c.beginPath();c.rect(X0,Y0,W,H);c.clip();
+    /* 車内：灰色のデッキ、奥の扉と窓、手すり、床 */
+    c.fillStyle='#6f747a';c.fillRect(X0,Y0,W,H);
+    c.fillStyle='#878c92';c.fillRect(X0+W*.18,Y0+H*.06,W*.64,H*.82);
+    c.fillStyle='#c3ccd4';c.fillRect(X0+W*.4,Y0+H*.16,W*.2,H*.3);
+    c.fillStyle='#d9dcdf';c.fillRect(X0+W*.26,Y0+H*.2,W*.05,H*.55);
+    c.fillStyle='#4b4f54';c.fillRect(X0,Y0+H*.88,W,H*.12);
+    c.fillStyle='#0005';c.fillRect(X0,Y0,W,H*.05);c.fillRect(X0,Y0,W*.07,H);
+    c.drawImage(im,x*n,y*n,dw*n,dh*n,X0+dir*W*open,Y0,W,H);
+    c.restore();
+  }
+  const lx=left+d.lamp[0]*k,ly=top+d.lamp[1]*k;
+  c.save();c.shadowColor='#ff1a1a';c.shadowBlur=14;c.fillStyle='#ff1a1a';
+  c.beginPath();c.arc(lx,ly,7*k,0,7);c.fill();c.fill();c.restore();
 }
 /* 幌 */
 function hood(x,gw,rail,k){
