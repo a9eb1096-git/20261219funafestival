@@ -41,7 +41,8 @@ button,select,input{font:inherit}
 #trk.on{display:flex}
 #trk .inf{flex:1;min-width:0}
 #trk b{color:#7a0000}
-#trk .btn{min-height:40px;flex:none;color:inherit;border-color:currentColor;font-size:.85em}
+#trk .btn{min-height:36px;flex:none;color:inherit;border-color:currentColor;font-size:.8em;padding:0 8px}
+#trk .acts{display:flex;flex-direction:column;gap:4px;flex:none}
 #trk small{display:block;opacity:.85;font-size:.72em}
 .sub{display:flex;align-items:center;gap:6px;padding:0 4px 0 10px}
 .sl{flex:none;font-weight:700;font-size:.85em}
@@ -102,6 +103,8 @@ body.rideview .sub,body.rideview .note{display:none}
 #rsb{display:none;padding:6px 10px;background:#fff0c9;color:#5a3a00;align-items:center;gap:8px;line-height:1.4;border-bottom:1px solid var(--line)}
 #rsb.on{display:flex}#rsb .inf{flex:1;min-width:0}#rsb small{display:block;font-size:.75em}
 #rsb .btn{min-height:40px;flex:none;color:inherit;border-color:currentColor}
+#rsb .rsd{display:flex;gap:6px;margin-top:4px}#rsb .rsd button{flex:1;min-height:36px;border-radius:8px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:700}#rsb .rsd button[aria-pressed=true]{background:#5a3a00;color:#fff}
+#rsb{flex-wrap:wrap}#rsb .inf{flex:1 1 60%}
 .ride{padding:6px 10px 12px}
 .rd{position:relative;margin:4px auto 8px}
 .rdrow{display:flex}
@@ -641,6 +644,7 @@ function computePool(p){
   let arrAt=null;
   if(rec){ const ix2=rec.titles.indexOf(p.our), gx=rec.titles.lastIndexOf(p.goal); if(ix2>=0&&gx>ix2&&rec.arr&&rec.arr[gx]!=null) arrAt=rec.arr[gx]+eff*60; }
   const disp=(s.dsec!=null?s.dsec:s.sec)+eff*60;
+  if(p.rev){ direct=true; why=''; arrAt=null; }
   return {...s, ttDest:s.destTitle, destTitle:rd||s.destTitle, delay, dm:eff, pred:s.sec+eff*60, disp, depAt:Math.min(disp,now), r, departed, atSt, noReach, direct, why, arrAt};
  });
 }
@@ -711,12 +715,12 @@ function render(){
  $('#vtRide').setAttribute('aria-selected',rm); $('#vtBoard').setAttribute('aria-selected',!rm);
  if(rm){ const mm=$('#panels'); mm.classList.remove('one'); ensureInfo(G.sel.line); const h=rideHtml(); if(G.lastHtml!==h){ mm.innerHTML=h; G.lastHtml=h; } return; }
  const tab=G.tab; let html='';
- const PS = G.rs&&G.sel ? G.panels.filter(p=>p.line===G.sel.line&&p.dir===G.sel.dir).map(p=>Object.assign({},p,{n:5})) : G.panels; G.vp=PS;
+ const PS = G.rs&&G.sel ? G.panels.filter(p=>G.rs.rev ? p.rev : (!p.rev&&p.line===G.sel.line&&p.dir===G.sel.dir)).map(p=>Object.assign({},p,{n:5})) : G.panels; G.vp=PS;
  const LI=layoutInfo(); const multi=PS.length>1;
  PS.forEach((p0,pi)=>{
   const p=Object.assign({},p0); p.pool=p0.pool; if(multi) p.n=Math.min(p0.n,LI.per);
   const rows=pickRows(p.pool||[],p,tab);
-  html+=`<section class="panel" style="--lc:${lineColor(p.line)};--n:${p.n}"><div class="ph"><b>${esc(LINES[p.line].ja)}</b>　${esc(p.our)}駅　${esc(p.goal)}方面発車標`+
+  html+=`<section class="panel" style="--lc:${lineColor(p.line)};--n:${p.n}"><div class="ph"><b>${esc(LINES[p.line].ja)}</b>　${esc(p.our)}駅　${p.rev?'<span style="color:var(--red)">逆方向</span>('+esc(p.term)+'方面)':esc(p.goal)+'方面'}発車標`+
    (tab==='direct'?`<span class="pn">　${esc(p.goal)}方面直通のみ</span>`:'')+`</div>`+
    (rows.length ? rows.map(x=>rowHtml(x,p,pi)).join('') : `<div class="empty">表示できる列車がありません</div>`)+`</section>`;
  });
@@ -739,6 +743,7 @@ function stopsLeft(s,rec,r){
 }
 function selInfo(){
  const s=G.sel; if(!s) return '';
+ if(s.wrong) return `目的地(${s.goal})と反対方向の列車です`;
  const rec=G.ttRec.get(s.tid); const gx=rec?rec.titles.lastIndexOf(s.goal):-1;
  if(!rec||gx<0||!rec.arr||rec.arr[gx]==null) return `${s.goal}駅への到着の目安は、計算できません`;
  const r=(G.rtBy[s.line]||new Map()).get(s.num); const dm=r?Math.floor(r.delay/60):0; const arr=rec.arr[gx]+(dm>2?dm:0)*60;
@@ -751,8 +756,8 @@ function renderTrk(){
  const el=$('#trk'); const s=G.sel;
  if(!s){ el.className=''; el.innerHTML=''; return; }
  el.className='on';
- const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(selInfo())}</b></div><button class="btn" id="bRe">選び直す</button>`;
- if(el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; $('#bRe').onclick=()=>{ if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } }; }
+ const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(selInfo())}</b></div><div class="acts"><button class="btn" id="bRe">選び直す</button><button class="btn" id="bStop">追跡をやめる</button></div>`;
+ if(el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; $('#bRe').onclick=()=>{ if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } }; $('#bStop').onclick=stopTrack; }
 }
 function showToast(txt, undoFn, label){
  $('#toastBt').textContent=label||'元に戻す'; $('#toastTx').textContent=txt; $('#toast').classList.add('on'); G.undo=undoFn;
@@ -767,7 +772,7 @@ $('#panels').addEventListener('click',e=>{
  const k=typeKey(x,p);
  const prev=G.sel;
  clearAlerts();
- G.gp.gd=[]; G.sel={num:x.num,tid:x.tid,line:p.line,our:p.our,goal:p.goal,dir:p.dir,time:t2(x.sec),type:String((TYPES[k]||[k||''])[0]).replace('\n',''),dest:x.destTitle,destTT:x.ttDest,fired:{},seq:0};
+ G.gp.gd=[]; G.sel={num:x.num,tid:x.tid,line:p.line,our:p.our,goal:(p.rev&&prev?prev.goal:p.goal),dir:p.dir,wrong:!!p.rev,t0:nowSec(),time:t2(x.sec),type:String((TYPES[k]||[k||''])[0]).replace('\n',''),dest:x.destTitle,destTT:x.ttDest,fired:{},seq:0};
  G.rs=null; G.vw='auto'; saveSel(); unlockAudio(); wakeOn(); trackTick();
  if(!x.direct) fireAlert({id:'selw|'+x.num+'|'+Date.now(),level:'warn',title:'この列車は目的地に停まりません',body:`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まりません(通過します)':'行きません(途中駅止まり)'}。`});
  if(prev && prev.num!==x.num) showToast(`${G.sel.time}発 ${G.sel.dest}行きに切り替えました`, ()=>{ G.sel=prev; saveSel(); render(); });
@@ -779,7 +784,10 @@ function demoGen(panels){
  const base=Math.floor(nowSec()/60)*60; G.demo={sig:panels.map(p=>p.line+p.our+p.goal).join('|'), base}; G.demoTrains=[];
  G.stopsBy.clear(); G.rtBy={}; G.ttRec.clear();
  const sc=S.demoSc||'normal';
- panels.forEach((p,pi)=>{
+ panels.forEach((p,pi)=>demoGenPanel(p,pi,sc,base));
+ setStatus('デモモード(実際の運行データではありません)');
+}
+function demoGenPanel(p,pi,sc,base){
   const L=LINES[p.line]; const lt=G.LC[p.line].lineTitles; const oi=lt.indexOf(p.our), gi=lt.indexOf(p.goal);
   const step=gi>oi?1:-1; const stn=L.stations.map(norm); const term=p.dir==='down'?stn[stn.length-1]:stn[0];
   const ty=L.demo; const key=skey(p.line,p.our); const arr=G.stopsBy.get(key)||[]; G.stopsBy.set(key,arr);
@@ -794,10 +802,8 @@ function demoGen(panels){
    const at=t2s.map(t=>sec+Math.abs(lt.indexOf(t)-oi)*180);
    G.ttRec.set(tid,{tid,num,titles:t2s,last:t2s[t2s.length-1],next:[],arr:at,dep:at});
    arr.push({num,dir:p.dir,sec,dsec:sec,cal:'',tid,first:false,type:'odpt.TrainType:JR-East.'+ty[i%ty.length],destTitle:dest});
-   G.demoTrains.push({line:p.line,num,sec,delay:(i===1&&sc!=='wait')?240:0,oi,step,gi,lt,destShort:i===3&&sc!=='wait',chg:sc==='change'&&i===1});
+   G.demoTrains.push({line:p.line,num,sec,delay:(i===1&&sc!=='wait')?240:0,oi,step,gi,lt,destShort:i===3&&sc!=='wait'&&!p.rev,chg:sc==='change'&&i===1&&!p.rev});
   });
- });
- setStatus('デモモード(実際の運行データではありません)');
 }
 /* デモ：列車が時刻表どおりに進むように、位置と行先を時刻から計算する */
 function demoUpdateRt(){
@@ -815,17 +821,26 @@ function demoUpdateRt(){
 function ensureStops(){
  for(const p of G.panels){ const k=skey(p.line,p.our); if(!G.stopsBy.has(k) && G.LC[p.line]) buildStops(p.line,p.our); }
 }
+function revPanel(){
+ const s=G.sel; if(!s) return null; const lc=G.LC[s.line]; if(!lc) return null; const lt=lc.lineTitles; const oi=lt.indexOf(s.our); if(oi<0) return null;
+ const dir=s.dir==='down'?'up':'down'; const gi=oi+(dir==='down'?1:-1); if(gi<0||gi>=lt.length) return null;
+ const stn=LINES[s.line].stations.map(norm); const term=dir==='down'?stn[stn.length-1]:stn[0];
+ return {line:s.line,our:s.our,goal:lt[gi],dir,mode:'end',n:5,rev:true,term};
+}
 function refreshView(){
- const cur=curStation(); const panels=panelsFor(cur); G.panels=panels;
+ const cur=curStation(); const panels=panelsFor(cur);
+ if(G.rs&&G.rs.rev){ const rp=revPanel(); if(rp) panels.push(rp); }
+ G.panels=panels; const main=panels.filter(p=>!p.rev);
  fillCur(cur);
  if(S.demo){
-  const sig=panels.map(p=>p.line+p.our+p.goal).join('|');
-  if(!G.demo||G.demo.sig!==sig) demoGen(panels);
+  const sig=main.map(p=>p.line+p.our+p.goal).join('|');
+  if(!G.demo||G.demo.sig!==sig) demoGen(main);
+  panels.filter(p=>p.rev).forEach(p=>{ G.demo.rev=G.demo.rev||{}; const k=p.line+p.our+p.dir; if(!G.demo.rev[k]){ G.demo.rev[k]=1; demoGenPanel(p,3,S.demoSc||'normal',G.demo.base); } });
   demoUpdateRt();
  } else ensureStops();
  panels.forEach(p=>p.pool=computePool(p));
  if(S.demo && !G.sel){ const now=nowSec();
-  if(panels.some(p=>p.pool.filter(x=>!x.departed&&x.pred>=now).length<3)){ demoGen(panels); demoUpdateRt(); panels.forEach(p=>p.pool=computePool(p)); } }
+  if(main.some(p=>p.pool.filter(x=>!x.departed&&x.pred>=now).length<3)){ demoGen(main); demoUpdateRt(); panels.forEach(p=>p.pool=computePool(p)); } }
  trackTick(); boardAlerts();
  render();
 }
@@ -925,11 +940,14 @@ function trackTick(){
  const rec=G.ttRec.get(s.tid); const r=(G.rtBy[s.line]||new Map()).get(s.num);
  const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal); if(gi<0) return;
  let dirty=false;
+ if(s.t0==null){ s.t0=nowSec(); dirty=true; }
+ if(nowSec()-s.t0>10800){ clearSel(); fireAlert({id:'to|'+Date.now(),level:'info',title:'追跡を終了しました',body:'3時間たったため、自動で終了しました。\n必要なときは、もう一度列車を選んでください。'}); refreshView(); return; }
  // 乗車前/乗車中
  if(!s.riding){ let dep=false; const oi=lt.indexOf(s.our);
   if(r){ const f0=lt.indexOf(r.fromT), t0=r.toT?lt.indexOf(r.toT):-1; if(f0>=0&&oi>=0) dep = s.dir==='down' ? (f0>oi||(f0===oi&&t0>oi)) : (f0<oi||(f0===oi&&t0>=0&&t0<oi)); }
   else if(rec){ const ix=rec.titles.indexOf(s.our); if(ix>=0&&rec.dep[ix]!=null&&nowSec()>=rec.dep[ix]+30) dep=true; }
-  if(dep){ s.riding=true; G.vw='auto'; dirty=true; } }
+  if(dep){ s.riding=true; s.t0=nowSec(); G.vw='auto'; dirty=true; } }
+ if(s.wrong){ if(dirty) saveSel(); return; }
  // 行き先の変更
  if(r&&r.destT&&!/^[A-Za-z]/.test(r.destT)&&norm(r.destT)!==norm(s.dest)){
   const old=s.dest, nd=r.destT; s.dest=nd; s.seq=(s.seq||0)+1; dirty=true;
@@ -1067,7 +1085,7 @@ function gpsAutoStation(p){
  } else { G.gp.near=null; G.gp.prop=null; }
 }
 function gpsGuard(p){
- const s=G.sel; if(!s) return; const gg=stGeo(s.goal); G.gp.near=null;
+ const s=G.sel; if(!s) return; G.gp.near=null; if(s.wrong) return; const gg=stGeo(s.goal);
  if(G.gp.moving) s.rode=true;
  if(!gg) return; const dg=dist(p,gg);
  if((s.rode||s.riding) && dg<=S.gps.r && !s.fired.gps){ s.fired.gps=1; saveSel(); fireAlert({id:`gp|${s.num}|${Date.now()}`,level:'warn',title:'まもなく降りる駅です',body:`降りる駅の${s.goal}駅の近くに来ました。\n降りる準備をしてください。`}); }
@@ -1089,8 +1107,8 @@ function enterResel(){ if(!G.sel) return; G.rs={cur:S.cur}; if(!S.demo&&G.sel.ou
 function rsBack(){ const c=G.rs&&G.rs.cur; G.rs=null; G.vw='auto'; if(c!=null&&!S.demo){ S.cur=c; save(); } refreshView(); }
 function renderRs(){
  const el=$('#rsb'); if(!G.rs||!G.sel){ el.className=''; el.innerHTML=''; el.dataset.h=''; return; }
- el.className='on'; const h=`<div class="inf"><b>選び直し中です。いま乗っている列車を選んでください。</b><small>${esc(G.sel.our)}駅の発車標です(発車済みは15分前までを表示)</small></div><button class="btn" id="rsBack">戻る</button>`;
- if(el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; $('#rsBack').onclick=rsBack; }
+ el.className='on'; const h=`<div class="inf"><b>選び直し中です。いま乗っている列車を選んでください。</b><small>${esc(G.sel.our)}駅の発車標です(発車済みは15分前までを表示)</small></div><button class="btn" id="rsBack">戻る</button><div class="rsd" style="flex:1 0 100%"><button id="rsFwd" aria-pressed="${!G.rs.rev}">目的地方面</button><button id="rsRev" aria-pressed="${!!G.rs.rev}">逆方向</button></div>`;
+ if(el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; $('#rsBack').onclick=rsBack; $('#rsFwd').onclick=()=>{ G.rs.rev=false; refreshView(); }; $('#rsRev').onclick=()=>{ G.rs.rev=true; refreshView(); }; }
 }
 $('#vtRide').onclick=()=>{ G.vw='auto'; render(); };
 $('#vtBoard').onclick=()=>{ G.vw='board'; render(); };
@@ -1136,10 +1154,15 @@ function infoHtml(line){
  return bad.map(x=>`<div class="tinfo bad"><b>運行情報(${esc(nm)})${x.st?'　'+esc(x.st):''}</b>${esc(x.tx)}</div>`).join('');
 }
 function rideHtml(){
- const s=G.sel; const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal);
+ const s=G.sel; const lt=(G.LC[s.line]||{}).lineTitles||[]; let gi=lt.indexOf(s.goal);
  if(gi<0) return '<div class="empty">路線の情報を準備しています</div>';
  const rec=G.ttRec.get(s.tid); const r=(G.rtBy[s.line]||new Map()).get(s.num);
  const down=s.dir==='down'; const pos=ridePos(s,rec,r,lt);
+ let warn='';
+ if(s.wrong){
+  const stopsAhead=lt.map((n,i)=>({n,i})).filter(o=>(down?o.i>pos+1e-6:o.i<pos-1e-6)&&(!rec||rec.titles.includes(o.n))).sort((a,b)=>down?a.i-b.i:b.i-a.i).slice(0,5);
+  gi=stopsAhead.length?stopsAhead[stopsAhead.length-1].i:Math.round(pos);
+  const nn=stopsAhead[0]; warn=`<div class="tinfo bad"><b>この列車は、目的地(${esc(s.goal)})と反対方向です。</b>${nn?`次の停車駅は${esc(nn.n)}です。降りて反対側の電車に乗ると、戻れます。`:''}</div>`; }
  const start=down?Math.max(0,Math.floor(pos)-1):Math.min(lt.length-1,Math.ceil(pos)+1);
  const seq=[]; for(let i=start; down?i<=gi:i>=gi; i+=down?1:-1) seq.push(i);
  if(!seq.length||seq[seq.length-1]!==gi) seq.push(gi);
@@ -1158,8 +1181,8 @@ function rideHtml(){
  const col=lineColor(s.line);
  const cells=shown.map(it=>{
   if(it.ell) return `<div class="rs ell" style="width:${it.w}px"><div class="bgs"></div><div class="dotw"></div><div class="nm">…</div></div>`;
-  const bg=(it.i===gi?'<span class="bg g">降りる</span>':'')+(tr.has(it.n)?'<span class="bg t">乗換</span>':'');
-  return `<div class="rs ${it.stop?'stop':'pass'}${it.passed?' passed':''}${it.i===gi?' goal':''}" style="width:${it.w}px"><div class="bgs">${bg}</div><div class="dotw"><span class="dot"></span></div><div class="nm">${esc(it.n)}</div></div>`;
+  const bg=(it.i===gi&&!s.wrong?'<span class="bg g">降りる</span>':'')+(tr.has(it.n)?'<span class="bg t">乗換</span>':'');
+  return `<div class="rs ${it.stop?'stop':'pass'}${it.passed?' passed':''}${it.i===gi&&!s.wrong?' goal':''}" style="width:${it.w}px"><div class="bgs">${bg}</div><div class="dotw"><span class="dot"></span></div><div class="nm">${esc(it.n)}</div></div>`;
  }).join('');
  const x0=real[0].c, x1=real[real.length-1].c; const tc=Math.max(x0,Math.min(x1,tx));
  const diagram=`<div class="rd" style="--lc:${col};width:${TW}px" role="img" aria-label="${esc(s.goal)}駅までの路線図"><div class="rl past" style="left:${x0}px;width:${Math.max(0,tc-x0)}px"></div><div class="rl" style="left:${tc}px;width:${Math.max(0,x1-tc)}px"></div><div class="trn" style="left:${tc}px">▶</div><div class="rdrow">${cells}</div></div>`;
@@ -1168,8 +1191,13 @@ function rideHtml(){
  if(rec){ const dm=r?Math.floor(r.delay/60):0; const eff=(dm>2?dm:0)*60;
   const nxt=items.find(it=>it.stop&&(down?it.i>pos+1e-6:it.i<pos-1e-6));
   if(nxt){ const ix=rec.titles.indexOf(nxt.n); const t=ix>=0&&rec.arr[ix]!=null?` ${t2(rec.arr[ix]+eff)}着`:''; nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
-  const k=r?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
- return `<div class="ride">${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
+  const k=(r&&!s.wrong)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
+ return `<div class="ride">${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
+}
+
+function stopTrack(){
+ const prev=G.sel; if(!prev) return; clearSel(); clearAlerts(); refreshView();
+ showToast('追跡をやめました',()=>{ G.sel=prev; saveSel(); wakeOn(); refreshView(); });
 }
 
 </script>
