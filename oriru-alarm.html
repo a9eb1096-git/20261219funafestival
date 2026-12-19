@@ -748,7 +748,7 @@ function selInfo(){
  if(!rec||gx<0||!rec.arr||rec.arr[gx]==null) return `${s.goal}駅への到着の目安は、計算できません`;
  const r=(G.rtBy[s.line]||new Map()).get(s.num); const dm=r?Math.floor(r.delay/60):0; const arr=rec.arr[gx]+(dm>2?dm:0)*60;
  const min=Math.round((arr-nowSec())/60); const k=stopsLeft(s,rec,r);
- return min>=0 ? `${s.goal}駅まであと${min}分見込${k>0?`(あと${k}駅)`:''}　到着予想${t2(arr)}` : `${s.goal}駅に到着している見込みです(${t2(arr)})`;
+ return min>=0 ? `${s.goal}駅まであと${min}分見込${k>0?`(あと${k}駅)`:''}\n到着予想 ${t2(arr)}` : `${s.goal}駅に到着している見込みです(${t2(arr)})`;
 }
 function saveSel(){ try{ localStorage.setItem(SELKEY, JSON.stringify(G.sel)); }catch(e){} }
 function clearSel(){ G.sel=null; G.rs=null; G.vw='auto'; try{localStorage.removeItem(SELKEY);}catch(e){} wakeOff(); }
@@ -756,7 +756,7 @@ function renderTrk(){
  const el=$('#trk'); const s=G.sel;
  if(!s){ el.className=''; el.innerHTML=''; return; }
  el.className='on';
- const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(selInfo())}</b></div><div class="acts"><button class="btn" id="bRe">選び直す</button><button class="btn" id="bStop">追跡をやめる</button></div>`;
+ const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(selInfo()).replace(/\n/g,'<br>')}</b></div><div class="acts"><button class="btn" id="bRe">選び直す</button><button class="btn" id="bStop">追跡をやめる</button></div>`;
  if(el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; $('#bRe').onclick=()=>{ if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } }; $('#bStop').onclick=stopTrack; }
 }
 function showToast(txt, undoFn, label){
@@ -1190,7 +1190,7 @@ function rideHtml(){
  let nx='';
  if(rec){ const dm=r?Math.floor(r.delay/60):0; const eff=(dm>2?dm:0)*60;
   const nxt=items.find(it=>it.stop&&(down?it.i>pos+1e-6:it.i<pos-1e-6));
-  if(nxt){ const ix=rec.titles.indexOf(nxt.n); const t=ix>=0&&rec.arr[ix]!=null?` ${t2(rec.arr[ix]+eff)}着`:''; nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
+  if(nxt){ const ix=rec.titles.indexOf(nxt.n); const sc=ix>=0?rec.arr[ix]:null; const t=sc==null?'':(eff>0?` ${t2(sc)}着(遅れ${dm}分 ${t2(sc+eff)}見込)`:` ${t2(sc)}着`); nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
   const k=(r&&!s.wrong)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
  return `<div class="ride">${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
 }
