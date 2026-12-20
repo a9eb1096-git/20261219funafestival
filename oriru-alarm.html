@@ -84,6 +84,11 @@ main.one .row{flex:0 0 var(--rh,60px)}
 .sbox{max-width:560px;margin:0 auto;padding:12px 14px 90px}
 .sbox h2{margin:4px 0 10px}.sbox h3{margin:20px 0 6px;padding-bottom:4px;border-bottom:2px solid var(--acc);color:var(--acc);font-size:1.05em}
 .sbox label{display:flex;align-items:center;gap:8px;min-height:44px;flex-wrap:wrap}
+.sbox label.ck{flex-wrap:nowrap;align-items:flex-start;padding:6px 0;min-height:40px;line-height:1.5}
+.sbox label.ck input{margin-top:3px;flex:none}
+.sbox label.inl{display:block;line-height:2.3;padding:2px 0}
+.sbox label.inl input[type=checkbox]{margin:0 8px 0 0;vertical-align:middle}
+.sbox label.inl input[type=number]{vertical-align:middle;margin:0 4px}
 .sbox input[type=checkbox]{width:24px;height:24px}
 .sbox input[type=number],.sbox input[type=text],.sbox select{min-height:44px;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:0 8px}
 .sbox input[type=number]{width:72px}
@@ -123,6 +128,9 @@ body.rideview .sub,body.rideview .note{display:none}
 .rs.ell .nm{font-size:.9em;color:var(--dim);font-weight:400}
 .rl{position:absolute;top:40px;height:10px;border-radius:5px;background:var(--lc);box-shadow:0 0 0 1px rgba(0,0,0,.28)}
 .rl.past{opacity:.3}
+.rl.cut{background:repeating-linear-gradient(90deg,var(--lc) 0 6px,transparent 6px 12px);opacity:.4;box-shadow:none}
+.rs.cut .dot{border-style:dashed;opacity:.55}.rs.cut .nm{opacity:.5}
+.bg.e{background:#111}
 .trn{position:absolute;top:33px;width:24px;height:24px;margin-left:-12px;border-radius:50%;background:#111;color:#fff;font-size:.72em;display:flex;align-items:center;justify-content:center;z-index:3;box-shadow:0 0 0 2px #fff}
 .rnext{margin:6px 0;font-size:.95em;line-height:1.5}
 .tinfo{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;line-height:1.5;font-size:.9em}
@@ -167,45 +175,46 @@ body.rideview .sub,body.rideview .note{display:none}
  <div class="secrow" data-i="1"><div class="t">区間2</div><select class="sl" aria-label="区間2の路線"></select><select class="sa" aria-label="区間2の駅A"></select><span>〜</span><select class="sb" aria-label="区間2の駅B"></select></div>
 
  <h3>乗るで！(乗る前)</h3>
- <label><input type="checkbox" id="gOn">GPSを使って、近くの駅を探す</label>
+ <label class="ck"><input type="checkbox" id="gOn">GPSを使って、近くの駅を探す</label>
  <label>駅とみなす半径<input type="number" id="gR" min="50" max="2000" step="50">m</label>
  <div class="hint">位置情報は端末の中だけで使い、外には送りません。</div>
  <label>駅までの所要時間<input type="number" id="walk" min="0" max="60">分</label>
  <div class="hint">◯分以内に発車する列車は表示しません。初期値は0分です。</div>
- <label><input type="checkbox" id="lwOn"><input type="number" id="lwN" min="5" max="180">分以上、次の列車が来ないとき知らせる</label>
- <label><input type="checkbox" id="msOn">この電車を逃すと、<input type="number" id="msN" min="5" max="180">分以上間隔があくとき知らせる</label>
+ <label class="inl"><input type="checkbox" id="lwOn"><input type="number" id="lwN" min="5" max="180">分以上、次の列車が来ないとき知らせる</label>
+ <label class="inl"><input type="checkbox" id="msOn">この電車を逃すと、<input type="number" id="msN" min="5" max="180">分以上間隔があくとき知らせる</label>
  <label>数える列車
   <select id="basis"><option value="direct">目的地に行く列車だけ</option><option value="all">すべての列車</option></select></label>
 
  <h3>降りるで！(乗ってから)</h3>
- <label><input type="checkbox" id="stOn"><input type="number" id="stN" min="1" max="9">駅手前で通知</label>
- <label><input type="checkbox" id="mnOn"><input type="number" id="mnN" min="1" max="60">分手前で通知</label>
+ <label class="inl"><input type="checkbox" id="stOn"><input type="number" id="stN" min="1" max="9">駅手前で通知</label>
+ <label class="inl"><input type="checkbox" id="mnOn"><input type="number" id="mnN" min="1" max="60">分手前で通知</label>
  <div class="hint">見込み時刻が変わって「◯分手前」以下になったときは、すぐ通知します。分数は目安です。</div>
- <label><input type="checkbox" id="chgOn">行き先が変更されたとき知らせる</label>
- <label><input type="checkbox" id="nrOn">行き先が変更され、目的地の駅まで行かなくなったとき知らせる</label>
- <label><input type="checkbox" id="gOff">進む向きがずれたら警告する</label>
+ <label class="ck"><input type="checkbox" id="chgOn">行き先が変更されたとき知らせる</label>
+ <label class="ck"><input type="checkbox" id="nrOn">行き先が変更され、目的地の駅まで行かなくなったとき知らせる</label>
+ <label class="ck"><input type="checkbox" id="gOff">進む向きがずれたら警告する</label>
  <div style="margin-top:6px;font-weight:700">通知の方法</div>
- <label><input type="checkbox" id="oScr">画面内の警告</label>
- <label><input type="checkbox" id="oSnd">音</label>
- <label><input type="checkbox" id="oVib">振動(Androidのみ)</label>
- <label><input type="checkbox" id="oNtf">通知欄(Androidのみ)</label>
+ <label class="ck"><input type="checkbox" id="oScr">画面内の警告</label>
+ <label class="ck"><input type="checkbox" id="oSnd">音</label>
+ <label class="ck"><input type="checkbox" id="oVib">振動(Androidのみ)</label>
+ <label class="ck"><input type="checkbox" id="oNtf">通知欄(Androidのみ)</label>
  <label>ことば(通知・警告の文)<select id="lang"><option value="normal">ふつう</option><option value="kansai">関西弁</option></select></label>
  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap"><button type="button" class="btn" id="tstInfo">通常アラートを試す</button><button type="button" class="btn" id="tstUrgent">重要アラートを試す</button></div>
  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap"><button type="button" class="btn" id="ntfAsk">通知欄を許可する</button><button type="button" class="btn" id="tstNtf">通知欄を試す(5秒後)</button></div>
  <div class="hint" id="ntfSt"></div>
  <div class="hint">通知欄は、https で公開したページ(GitHub Pages など)でお使いください。iPhone では通知欄は使えず、画面内の警告だけになります。画面を消したり別のアプリに切り替えたりすると、ブラウザが動きを止めることがあります。乗車中はこのアプリを開いたままにしてください。</div>
- <div class="hint">音は、画面を一度タッチしたあとから鳴ります。</div>
+ <div class="hint"><b>音の大きさについて</b><br>・このアプリの音は、スマホの「メディア音量」(動画や音楽と同じ)で変わります。音量ボタンを押して、表示されるバーが「メディア」になっていることを確かめて、上げてください。<br>・通知欄の通知は、スマホの「通知」の音量と、Chrome の通知の設定に従います。<br>・マナーモード中や、画面を消しているときは、鳴らないことがあります。<br>・音は、画面を一度タッチしたあとから鳴ります。</div>
 
  <h3>その他</h3>
- <label><input type="checkbox" id="easy">文字を大きくする</label>
+ <label class="ck"><input type="checkbox" id="easy">文字を大きくする</label>
  <label>データの更新間隔<select id="rfi"><option value="15">15秒ごと</option><option value="20">20秒ごと(標準)</option><option value="30">30秒ごと</option></select></label>
  <div class="hint">短くすると動きが早く分かりますが、ODPTへの問い合わせが増えます。</div>
  <label style="display:block">ODPTチャレンジ2026のトークン<input type="password" id="token" autocomplete="off" spellcheck="false"></label>
- <label><input type="checkbox" id="tokShow">トークンを表示する</label>
+ <label class="ck"><input type="checkbox" id="tokShow">トークンを表示する</label>
  <div class="hint">トークンはこの端末の中にだけ保存されます。</div>
- <label><input type="checkbox" id="demo">デモモードで動かす(実際の運行データは使いません)</label>
- <label>デモの場面<select id="demoSc"><option value="normal">ふつうに乗って降りる</option><option value="change">途中で行き先が変わる</option><option value="wait">しばらく電車が来ない</option><option value="info">運行情報が出ている</option></select></label>
+ <label class="ck"><input type="checkbox" id="demo">デモモードで動かす(実際の運行データは使いません)</label>
+ <label>デモの場面<select id="demoSc"><option value="normal">ふつうに乗って降りる</option><option value="change">途中で行き先が変わる(3駅以上の区間で動きます)</option><option value="wait">しばらく電車が来ない</option><option value="info">運行情報が出ている</option></select></label>
  <label>デモの速さ<select id="speed"><option value="1">等倍</option><option value="10">10倍</option><option value="30">30倍</option></select></label>
+ <div class="hint" id="chgNote" style="color:var(--red)"></div>
  <div class="hint">デモでは、列車が時刻表どおりに進みます。列車を選ぶと、追跡とアラートを試せます。</div>
 </div>
 <div class="sact"><button class="btn" id="sCancel">閉じる</button><button class="btn pri" id="sSave">保存して反映</button></div>
@@ -828,7 +837,7 @@ function demoGenPanel(p,pi,sc,base){
    const at=t2s.map(t=>sec+Math.abs(lt.indexOf(t)-oi)*180);
    G.ttRec.set(tid,{tid,num,titles:t2s,last:t2s[t2s.length-1],next:[],arr:at,dep:at});
    arr.push({num,dir:p.dir,sec,dsec:sec,cal:'',tid,first:false,type:'odpt.TrainType:JR-East.'+ty[i%ty.length],destTitle:dest});
-   G.demoTrains.push({line:p.line,num,sec,delay:(i===1&&sc!=='wait')?240:0,oi,step,gi,lt,destShort:i===3&&sc!=='wait'&&!p.rev,chg:sc==='change'&&i===1&&!p.rev});
+   G.demoTrains.push({line:p.line,num,sec,delay:(i===1&&sc!=='wait')?240:0,oi,step,gi,lt,destShort:i===3&&sc!=='wait'&&!p.rev,chg:sc==='change'&&i===1&&!p.rev&&Math.abs(gi-oi)>=2,fc:Math.abs(gi-oi)/2});
   });
 }
 /* デモ：列車が時刻表どおりに進むように、位置と行先を時刻から計算する */
@@ -839,7 +848,7 @@ function demoUpdateRt(){
   const idx=Math.floor(f), frac=f-idx; const si=d.oi+d.step*idx; if(si<0||si>=lt.length) continue;
   const ni=si+d.step; let destT='';
   if(d.destShort) destT=lt[d.gi-d.step]||'';
-  if(d.chg && f>=2.5) destT=lt[d.gi-d.step]||'';
+  if(d.chg && f>=d.fc) destT=lt[d.gi-d.step]||'';
   (maps[d.line]||(maps[d.line]=new Map())).set(d.num,{delay:d.delay,fromT:lt[si],toT:(frac<0.35||ni<0||ni>=lt.length)?'':lt[ni],destT});
  }
  G.rtBy=maps;
@@ -895,7 +904,7 @@ function openSettings(){
  v('lwOn',S.lw.on); v('lwN',S.lw.n); v('msOn',S.ms.on); v('msN',S.ms.n); v('basis',S.basis); v('walk',S.walk);
  v('oScr',S.out.scr); v('oSnd',S.out.snd); v('oVib',S.out.vib); v('oNtf',S.out.ntf);
  v('demoSc',S.demoSc); v('speed',S.speed); v('rfi',S.rf); v('lang',S.lang); v('gOn',S.gps.on); v('gR',S.gps.r); v('gOff',S.gps.off); v('easy',S.easy); v('token',S.token); v('demo',S.demo);
- $('#set').classList.add('on');
+ $('#set').classList.add('on'); updateChgNote();
 }
 function saveSettings(){
  const secs=[];
@@ -1208,7 +1217,8 @@ function rideHtml(){
  const seq=[]; for(let i=start; down?i<=gi:i>=gi; i+=down?1:-1) seq.push(i);
  if(!seq.length||seq[seq.length-1]!==gi) seq.push(gi);
  const tr=transferSet(); const W=Math.max(300,($('#panels').clientWidth||380)-20);
- const items=seq.map(i=>{ const n=lt[i]; const stop=!rec||rec.titles.includes(n)||i===gi; const passed=down?i<pos-1e-6:i>pos+1e-6; return {i,n,stop,passed,w:stop?40:18}; });
+ const dd=(!s.wrong&&s.dest)?lt.indexOf(norm(s.dest)):-1; const unreach=dd>=0&&(down?dd<gi:dd>gi);
+ const items=seq.map(i=>{ const n=lt[i]; const stop=!rec||rec.titles.includes(n)||i===gi; const passed=down?i<pos-1e-6:i>pos+1e-6; const cut=unreach&&(down?i>dd:i<dd); return {i,n,stop,passed,cut,w:stop?40:18}; });
  let shown=items; const tot=items.reduce((a,x)=>a+x.w,0);
  if(tot>W){ const goal=items[items.length-1]; let acc=goal.w+24; const keep=[];
   for(let k=0;k<items.length-1;k++){ if(acc+items[k].w>W) break; acc+=items[k].w; keep.push(items[k]); }
@@ -1222,17 +1232,19 @@ function rideHtml(){
  const col=lineColor(s.line);
  const cells=shown.map(it=>{
   if(it.ell) return `<div class="rs ell" style="width:${it.w}px"><div class="bgs"></div><div class="dotw"></div><div class="nm">…</div></div>`;
-  const bg=(it.i===gi&&!s.wrong?'<span class="bg g">降りる</span>':'')+(tr.has(it.n)?'<span class="bg t">乗換</span>':'');
-  return `<div class="rs ${it.stop?'stop':'pass'}${it.passed?' passed':''}${it.i===gi&&!s.wrong?' goal':''}" style="width:${it.w}px"><div class="bgs">${bg}</div><div class="dotw"><span class="dot"></span></div><div class="nm">${esc(it.n)}</div></div>`;
+  const bg=(unreach&&it.i===dd?'<span class="bg e">終</span>':'')+(it.i===gi&&!s.wrong?'<span class="bg g">降りる</span>':'')+(tr.has(it.n)?'<span class="bg t">乗換</span>':'');
+  return `<div class="rs ${it.stop?'stop':'pass'}${it.passed?' passed':''}${it.cut?' cut':''}${it.i===gi&&!s.wrong?' goal':''}" style="width:${it.w}px"><div class="bgs">${bg}</div><div class="dotw"><span class="dot"></span></div><div class="nm">${esc(it.n)}</div></div>`;
  }).join('');
  const x0=real[0].c, x1=real[real.length-1].c; const tc=Math.max(x0,Math.min(x1,tx));
- const diagram=`<div class="rd" style="--lc:${col};width:${TW}px" role="img" aria-label="${esc(s.goal)}駅までの路線図"><div class="rl past" style="left:${x0}px;width:${Math.max(0,tc-x0)}px"></div><div class="rl" style="left:${tc}px;width:${Math.max(0,x1-tc)}px"></div><div class="trn" style="left:${tc}px">▶</div><div class="rdrow">${cells}</div></div>`;
+ let xd=x1; if(unreach){ const di=shown.find(it=>!it.ell&&it.i===dd); const el=shown.find(it=>it.ell); xd=di?di.c:(el?el.c:x1); xd=Math.max(tc,Math.min(x1,xd)); }
+ const diagram=`<div class="rd" style="--lc:${col};width:${TW}px" role="img" aria-label="${esc(s.goal)}駅までの路線図"><div class="rl past" style="left:${x0}px;width:${Math.max(0,tc-x0)}px"></div><div class="rl" style="left:${tc}px;width:${Math.max(0,xd-tc)}px"></div>${unreach&&x1>xd?`<div class="rl cut" style="left:${xd}px;width:${x1-xd}px"></div>`:''}<div class="trn" style="left:${tc}px">▶</div><div class="rdrow">${cells}</div></div>`;
  // 次の駅
  let nx='';
  if(rec){ const eff=effDelaySec(s.line,s.dir,rec,r); const dm=Math.floor(eff/60);
   const nxt=items.find(it=>it.stop&&(down?it.i>pos+1e-6:it.i<pos-1e-6));
   if(nxt){ const ix=rec.titles.indexOf(nxt.n); const sc=ix>=0?rec.arr[ix]:null; const t=sc==null?'':(eff>0?` ${t2(sc)}着(遅れ${dm}分 ${t2(sc+eff)}見込)`:` ${t2(sc)}着`); nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
   const k=(r&&!s.wrong)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
+ if(unreach) warn+=`<div class="tinfo bad"><b>${L(`この列車は、${esc(lt[dd])}駅までです。`,`この電車は、${esc(lt[dd])}駅までやで。`)}</b>${L(`目的地(${esc(s.goal)})までは行きません。点線の先は、この列車では行けません。`,`目的地(${esc(s.goal)})までは行かへんで。点線の先は、この電車では行かれへん。`)}</div>`;
  const stale=staleAge()>90?`<div class="tinfo bad"><b>位置情報が古い可能性があります</b>${Math.floor(staleAge()/60)}分以上、新しい情報を受け取れていません。トンネルなどで通信が切れているかもしれません。</div>`:'';
  return `<div class="ride">${stale}${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
 }
@@ -1241,6 +1253,17 @@ function stopTrack(){
  const prev=G.sel; if(!prev) return; clearSel(); clearAlerts(); refreshView();
  showToast('追跡をやめました',()=>{ G.sel=prev; saveSel(); wakeOn(); refreshView(); });
 }
+
+function updateChgNote(){
+ const el=$('#chgNote'); if(!el) return; let t='';
+ if($('#demoSc').value==='change'){
+  const bad=[]; for(const row of document.querySelectorAll('.secrow')){ const l=row.querySelector('.sl').value, a=row.querySelector('.sa').value, b=row.querySelector('.sb').value; if(!l||!G.LC[l]) continue; const lt=G.LC[l].lineTitles; const x=lt.indexOf(norm(a)), y=lt.indexOf(norm(b)); if(x>=0&&y>=0&&Math.abs(x-y)<2) bad.push(`${a}〜${b}`); }
+  if(bad.length) t=`※${bad.join('、')}は2駅以下の区間なので、デモでも行き先は変わりません。`;
+ }
+ el.textContent=t;
+}
+$('#demoSc').addEventListener('change',updateChgNote);
+document.querySelector('.sbox').addEventListener('change',updateChgNote);
 
 </script>
 </body>
