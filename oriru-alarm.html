@@ -189,6 +189,7 @@ body.rideview .sub,body.rideview .note{display:none}
  <label><input type="checkbox" id="oSnd">音</label>
  <label><input type="checkbox" id="oVib">振動(Androidのみ)</label>
  <label><input type="checkbox" id="oNtf">通知欄(Androidのみ)</label>
+ <label>ことば(通知・警告の文)<select id="lang"><option value="normal">ふつう</option><option value="kansai">関西弁</option></select></label>
  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap"><button type="button" class="btn" id="tstInfo">通常アラートを試す</button><button type="button" class="btn" id="tstUrgent">重要アラートを試す</button></div>
  <div style="display:flex;gap:8px;margin:6px 0;flex-wrap:wrap"><button type="button" class="btn" id="ntfAsk">通知欄を許可する</button><button type="button" class="btn" id="tstNtf">通知欄を試す(5秒後)</button></div>
  <div class="hint" id="ntfSt"></div>
@@ -374,13 +375,16 @@ const $ = s => document.querySelector(s);
 const STORE = 'oriruAlarm.v1', SELKEY = 'oriruAlarm.sel.v1';
 const API = 'https://api-challenge.odpt.org/api/v4/';
 const OP = 'odpt.Operator:JR-East';
+/* ことばの初期値: 'normal'=ふつう / 'kansai'=関西弁。審査用は 'normal'。リリース時はここを 'kansai' に変えます。 */
+const DEFAULT_LANG='normal';
 const DEFAULTS = {
  token:'', demo:false, cur:'',
  secs:[{line:'keihin',a:'根岸',b:'大船'},{line:'tokaido',a:'大船',b:'藤沢'}],
  st:{on:true,n:1}, mn:{on:true,n:5}, chg:{on:true}, nr:{on:true},
  lw:{on:true,n:30}, ms:{on:true,n:30}, basis:'direct', walk:0,
- out:{scr:true,snd:true,vib:true,ntf:true}, gps:{on:true,r:300,off:true}, easy:false, demoSc:'normal', speed:10, rf:20
+ out:{scr:true,snd:true,vib:true,ntf:true}, gps:{on:true,r:300,off:true}, easy:false, demoSc:'normal', speed:10, rf:20, lang:DEFAULT_LANG
 };
+const L=(n,k)=>(typeof S!=='undefined'&&S&&S.lang==='kansai')?k:n;
 const mix = (d,s)=>{ const o={...d}; for(const k in (s||{})){ o[k]=(d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k])&&s[k]&&typeof s[k]==='object')?{...d[k],...s[k]}:s[k]; } return o; };
 let S;
 try{ S = mix(DEFAULTS, JSON.parse(localStorage.getItem(STORE)||'{}')); }catch(e){ S = mix(DEFAULTS,{}); }
@@ -680,7 +684,7 @@ function statusItems(x,p){
  const it=[];
  if(x.dm>0) it.push({t:`+${x.dm}分`,c:'dl'});
  if(x.departed){ const l=locItem(x); if(l) it.push(l); return it; }
- if(x.direct && x.arrAt!=null) it.push({t:`${p.goal}着\n${t2(x.arrAt)}`});
+ if(x.direct && x.arrAt!=null) it.push({t:`${p.goal}着\n${t2(x.arrAt)}${x.dm>0?'見込':''}`});
  if(x.dm>0){ const l=locItem(x); if(l) it.push(l); }   // 現在地は、遅れているときだけ
  return it;
 }
@@ -696,7 +700,7 @@ function detailText(x,p){
  if(!x.direct) bits.push(x.why==='通過'?`※行先の( )は、${p.goal}駅を通過することを示します`:`※行先の( )は、${p.goal}駅の手前で終わることを示します`);
  if(x.r) bits.push(x.r.toT?`位置 ${x.r.fromT}→${x.r.toT}`:`位置 ${x.r.fromT}に停車中`);
  bits.push(x.delay>0?`遅れ ${Math.round(x.delay/60)}分(${x.delay}秒)`:'遅れなし'); if(x.dm>0) bits.push(`見込の遅れ ${x.dm}分`);
- if(x.arrAt!=null) bits.push(`${p.goal}着 ${t2(x.arrAt)}(目安)`);
+ if(x.arrAt!=null) bits.push(`${p.goal}着 ${t2(x.arrAt)}${x.dm>0?'見込':''}(目安)`);
  return bits.join('　');
 }
 function rowHtml(x,p,pi){
@@ -796,7 +800,7 @@ $('#panels').addEventListener('click',e=>{
  clearAlerts();
  G.gp.gd=[]; G.sel={num:x.num,tid:x.tid,line:p.line,our:p.our,goal:(p.rev&&prev?prev.goal:p.goal),dir:p.dir,wrong:!!p.rev,t0:nowSec(),time:t2(x.sec),type:String((TYPES[k]||[k||''])[0]).replace('\n',''),dest:x.destTitle,destTT:x.ttDest,fired:{},seq:0};
  G.rs=null; G.vw='auto'; saveSel(); unlockAudio(); wakeOn(); trackTick();
- if(!x.direct) fireAlert({id:'selw|'+x.num+'|'+Date.now(),level:'warn',title:'この列車は目的地に停まりません',body:`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まりません(通過します)':'行きません(途中駅止まり)'}。`});
+ if(!x.direct) fireAlert({id:'selw|'+x.num+'|'+Date.now(),level:'warn',title:L('この列車は目的地に停まりません','この電車、目的地には停まらへんで'),body:L(`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まりません(通過します)':'行きません(途中駅止まり)'}。`,`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まらへん(通過するで)':'行かへん(途中駅止まりやで)'}。`)});
  if(prev && prev.num!==x.num) showToast(`${G.sel.time}発 ${G.sel.dest}行きに切り替えました`, ()=>{ G.sel=prev; saveSel(); render(); });
  render();
 });
@@ -890,7 +894,7 @@ function openSettings(){
  v('stOn',S.st.on); v('stN',S.st.n); v('mnOn',S.mn.on); v('mnN',S.mn.n); v('chgOn',S.chg.on); v('nrOn',S.nr.on);
  v('lwOn',S.lw.on); v('lwN',S.lw.n); v('msOn',S.ms.on); v('msN',S.ms.n); v('basis',S.basis); v('walk',S.walk);
  v('oScr',S.out.scr); v('oSnd',S.out.snd); v('oVib',S.out.vib); v('oNtf',S.out.ntf);
- v('demoSc',S.demoSc); v('speed',S.speed); v('rfi',S.rf); v('gOn',S.gps.on); v('gR',S.gps.r); v('gOff',S.gps.off); v('easy',S.easy); v('token',S.token); v('demo',S.demo);
+ v('demoSc',S.demoSc); v('speed',S.speed); v('rfi',S.rf); v('lang',S.lang); v('gOn',S.gps.on); v('gR',S.gps.r); v('gOff',S.gps.off); v('easy',S.easy); v('token',S.token); v('demo',S.demo);
  $('#set').classList.add('on');
 }
 function saveSettings(){
@@ -905,7 +909,7 @@ function saveSettings(){
  S.secs=secs; S.st={on:c('stOn'),n:n('stN',1)}; S.mn={on:c('mnOn'),n:n('mnN',5)}; S.chg={on:c('chgOn')}; S.nr={on:c('nrOn')};
  S.lw={on:c('lwOn'),n:n('lwN',30)}; S.ms={on:c('msOn'),n:n('msN',30)}; S.basis=$('#basis').value; S.walk=n('walk',0);
  S.out={scr:c('oScr'),snd:c('oSnd'),vib:c('oVib'),ntf:c('oNtf')}; S.gps={on:c('gOn'),r:n('gR',300),off:c('gOff')};
- const oldKey=[S.demo,S.demoSc,S.speed].join(); S.easy=c('easy'); S.token=$('#token').value.trim(); S.demo=c('demo'); S.demoSc=$('#demoSc').value; S.speed=+$('#speed').value; S.rf=+$('#rfi').value||20; S.cur='';
+ const oldKey=[S.demo,S.demoSc,S.speed].join(); S.easy=c('easy'); S.token=$('#token').value.trim(); S.demo=c('demo'); S.demoSc=$('#demoSc').value; S.speed=+$('#speed').value; S.rf=+$('#rfi').value||20; S.lang=$('#lang').value==='kansai'?'kansai':'normal'; S.cur='';
  if([S.demo,S.demoSc,S.speed].join()!==oldKey) clearSel();
  save(); location.reload();
 }
@@ -948,13 +952,13 @@ function renderAlerts(){
 $('#alerts').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; G.alerts.splice(+b.dataset.i,1); renderAlerts(); });
 function showUrgent(a){
  const el=$('#urgent'); el.classList.add('on');
- el.innerHTML=`<span class="chip2">重要 ・ お乗り換えが必要です</span><h1>${esc(a.title)}</h1><p>${esc(a.body)}</p><div class="acts"><button id="uOk">確認しました</button><button class="s" id="uRe">列車を選び直す</button></div>`;
+ el.innerHTML=`<span class="chip2">${L('重要 ・ お乗り換えが必要です','重要 ・ 乗り換えやで')}</span><h1>${esc(a.title)}</h1><p>${esc(a.body)}</p><div class="acts"><button id="uOk">確認しました</button><button class="s" id="uRe">列車を選び直す</button></div>`;
  clearInterval(G.urT); G.urT=setInterval(()=>{ beep('urgent'); vib('urgent'); },3000);
  const close=()=>{ clearInterval(G.urT); el.classList.remove('on'); el.innerHTML=''; };
  $('#uOk').onclick=close; $('#uRe').onclick=()=>{ close(); if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } };
 }
-$('#tstInfo').onclick=()=>{ unlockAudio(); fireAlert({id:'t|'+Date.now(),level:'info',title:'行き先が変更になりました',body:'ご乗車の列車の行き先が変更になりました。\n大宮行き → 桜木町行き(根岸には停まります)'}); };
-$('#tstUrgent').onclick=()=>{ unlockAudio(); $('#set').classList.remove('on'); fireAlert({id:'t|'+Date.now(),level:'urgent',title:'目的地に行かなくなりました',body:'桜木町行き → 磯子行きに変更。\nこの電車は、目的地の根岸駅には行きません。\nお乗り換えが必要です。'}); };
+$('#tstInfo').onclick=()=>{ unlockAudio(); fireAlert({id:'t|'+Date.now(),level:'info',title:L('行き先が変更になりました','行き先が変わったで！'),body:L('ご乗車の列車の行き先が変更になりました。\n大宮行き → 桜木町行き(根岸には停まります)','乗ってる電車の行き先が変わったで。\n大宮行き → 桜木町行き(根岸には停まるで)')}); };
+$('#tstUrgent').onclick=()=>{ unlockAudio(); $('#set').classList.remove('on'); fireAlert({id:'t|'+Date.now(),level:'urgent',title:L('目的地に行かなくなりました','この電車、目的地に行かへんで！'),body:L('桜木町行き → 磯子行きに変更。\nこの電車は、目的地の根岸駅には行きません。\nお乗り換えが必要です。','桜木町行き → 磯子行きに変わったで。\nこの電車、目的地の根岸駅には行かへん。\n乗り換えやで！')}); };
 
 /* ================= 追跡 ================= */
 function trackTick(){
@@ -963,7 +967,7 @@ function trackTick(){
  const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal); if(gi<0) return;
  let dirty=false;
  if(s.t0==null){ s.t0=nowSec(); dirty=true; }
- if(nowSec()-s.t0>10800){ clearSel(); fireAlert({id:'to|'+Date.now(),level:'info',title:'追跡を終了しました',body:'3時間たったため、自動で終了しました。\n必要なときは、もう一度列車を選んでください。'}); refreshView(); return; }
+ if(nowSec()-s.t0>10800){ clearSel(); fireAlert({id:'to|'+Date.now(),level:'info',title:L('追跡を終了しました','追跡、終わるで'),body:L('3時間たったため、自動で終了しました。\n必要なときは、もう一度列車を選んでください。','3時間たったから、自動で終わらせたで。\n必要やったら、もう一回電車を選んでや。')}); refreshView(); return; }
  // 乗車前/乗車中
  if(!s.riding){ let dep=false; const oi=lt.indexOf(s.our);
   if(r){ const f0=lt.indexOf(r.fromT), t0=r.toT?lt.indexOf(r.toT):-1; if(f0>=0&&oi>=0) dep = s.dir==='down' ? (f0>oi||(f0===oi&&t0>oi)) : (f0<oi||(f0===oi&&t0>=0&&t0<oi)); }
@@ -974,8 +978,8 @@ function trackTick(){
  if(r&&r.destT&&!/^[A-Za-z]/.test(r.destT)&&norm(r.destT)!==norm(s.dest)){
   const old=s.dest, nd=r.destT; s.dest=nd; s.seq=(s.seq||0)+1; dirty=true;
   const di=lt.indexOf(norm(nd)); const reach=di<0?true:(s.dir==='down'?di>=gi:di<=gi);
-  if(S.chg.on) fireAlert({id:`chg|${s.num}|${s.seq}`,level:'info',title:'行き先が変更になりました',body:`ご乗車の列車の行き先が変更になりました。\n${old}行き → ${nd}行き`+(reach?`(${s.goal}には停まります)`:'')});
-  if(!reach&&S.nr.on) fireAlert({id:`nr|${s.num}|${s.seq}`,level:'urgent',title:'目的地に行かなくなりました',body:`${old}行き → ${nd}行きに変更。\nこの電車は、目的地の${s.goal}駅には行きません。\nお乗り換えが必要です。`});
+  if(S.chg.on) fireAlert({id:`chg|${s.num}|${s.seq}`,level:'info',title:L('行き先が変更になりました','行き先が変わったで！'),body:L(`ご乗車の列車の行き先が変更になりました。\n${old}行き → ${nd}行き`+(reach?`(${s.goal}には停まります)`:''),`乗ってる電車の行き先が変わったで。\n${old}行き → ${nd}行き`+(reach?`(${s.goal}には停まるで)`:''))});
+  if(!reach&&S.nr.on) fireAlert({id:`nr|${s.num}|${s.seq}`,level:'urgent',title:L('目的地に行かなくなりました','この電車、目的地に行かへんで！'),body:L(`${old}行き → ${nd}行きに変更。\nこの電車は、目的地の${s.goal}駅には行きません。\nお乗り換えが必要です。`,`${old}行き → ${nd}行きに変わったで。\nこの電車、目的地の${s.goal}駅には行かへん。\n乗り換えやで！`)});
  }
  if(rec&&r){
   const fi=lt.indexOf(r.fromT);
@@ -984,7 +988,7 @@ function trackTick(){
   if(!reachNow){
    if(fi>=0 && ((fi===dd&&!r.toT)||(s.dir==='down'?fi>dd:fi<dd))){
     const dn=s.dest; clearSel();
-    fireAlert({id:`end|${s.num}|${Date.now()}`,level:'info',title:'追跡を終了しました',body:`この列車は${dn}止まりです。ほかの列車を選んでください。`}); refreshView(); return; }
+    fireAlert({id:`end|${s.num}|${Date.now()}`,level:'info',title:L('追跡を終了しました','追跡、終わるで'),body:L(`この列車は${dn}止まりです。ほかの列車を選んでください。`,`この電車は${dn}止まりやで。ほかの電車を選んでや。`)}); refreshView(); return; }
    if(dirty) saveSel(); return;
   }
   // 到着
@@ -992,7 +996,7 @@ function trackTick(){
    const arrived=(fi===gi&&!r.toT)||(s.dir==='down'?fi>gi:fi<gi);
    if(arrived){
     const stopped=rec.titles.includes(s.goal);
-    fireAlert({id:`arr|${s.num}|${Date.now()}`,level:'info',title:stopped?'目的地に到着しました':'目的地を通過しました',body:stopped?`${s.goal}駅に到着しました。`:`この列車は${s.goal}駅を通過しました。`});
+    fireAlert({id:`arr|${s.num}|${Date.now()}`,level:'info',title:stopped?L('目的地に到着しました','着いたで！降りるで！'):L('目的地を通過しました','アカン、通過したで！'),body:stopped?L(`${s.goal}駅に到着しました。`,`${s.goal}駅に着いたで。`):L(`この列車は${s.goal}駅を通過しました。`,`この電車、${s.goal}駅を通過したで。`)});
     const goal=s.goal; clearSel(); S.cur=goal; save(); if(S.demo) G.demo=null; refreshView(); return;
    }
   }
@@ -1003,18 +1007,18 @@ function trackTick(){
   if(S.st.on&&!s.fired.st&&k!=null&&k>=1&&k<=S.st.n){
    s.fired.st=1; dirty=true;
    const atSt=!r.toT;
-   const body = `降りる駅の${k}つ手前、${r.fromT}${atSt?'に着きました':'を出ました'}。\n${k===1?'次は':'降りる駅は'}${s.goal}です。`;
-   fireAlert({id:`st|${s.num}|${Date.now()}`,level:'warn',title:'まもなく降りる駅です',body});
+   const body = L(`降りる駅の${k}つ手前、${r.fromT}${atSt?'に着きました':'を出ました'}。\n${k===1?'次は':'降りる駅は'}${s.goal}です。`,`降りる駅の${k}つ手前、${r.fromT}${atSt?'に着いたで':'を出たで'}。\n${k===1?'次は':'降りる駅は'}${s.goal}やで。`);
+   fireAlert({id:`st|${s.num}|${Date.now()}`,level:'warn',title:L('まもなく降りる駅です','もうすぐ降りるで！'),body});
   }
   // ◯分手前
   if(S.mn.on&&!s.fired.mn&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
    const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
    if(min<=S.mn.n&&min>=0){ s.fired.mn=1; s.mnArr=arr; s.mnC=1; dirty=true;
-    fireAlert({id:`mn|${s.num}|${Date.now()}`,level:'warn',title:`あと約${Math.max(min,1)}分で降りる駅です`,body:`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(目安)`}); }
+    fireAlert({id:`mn|${s.num}|${Date.now()}`,level:'warn',title:L(`あと約${Math.max(min,1)}分で降りる駅です`,`あと約${Math.max(min,1)}分で降りるで！`),body:L(`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(目安)`,`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分やで。(目安)`)}); }
   } else if(S.mn.on&&s.fired.mn&&s.mnArr!=null&&(s.mnC||1)<4&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
    const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
    if(arr-s.mnArr>=180&&min>=0){ const c=(s.mnC||1)+1; s.mnC=c; s.mnArr=arr; dirty=true;
-    fireAlert({id:`mn${c}|${s.num}|${Date.now()}`,level:'warn',title:`【予想が更新されました・${c}回目】あと約${Math.max(min,1)}分です`,body:`遅れのため、到着予想が${t2(arr)}に変わりました。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(${c}回目のお知らせ)`}); }
+    fireAlert({id:`mn${c}|${s.num}|${Date.now()}`,level:'warn',title:L(`【予想が更新されました・${c}回目】あと約${Math.max(min,1)}分です`,`【予想が変わったで・${c}回目】あと約${Math.max(min,1)}分や`),body:L(`遅れのため、到着予想が${t2(arr)}に変わりました。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(${c}回目のお知らせ)`,`遅れてるから、到着予想が${t2(arr)}に変わったで。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分や。(${c}回目のお知らせ)`)}); }
   }
  }
  if(dirty) saveSel();
@@ -1029,8 +1033,8 @@ function boardAlerts(){
   list.sort((a,b)=>a.pred-b.pred);
   const a=list[0], b=list[1]; if(!a) return;
   const wait=(a.pred-now)/60; const kk=`${p.line}|${p.our}|${p.goal}|${a.num}`;
-  if(S.lw.on&&wait>=S.lw.n) fireAlert({id:'lw|'+kk,level:'info',title:'しばらく電車が来ません',body:`${p.our}駅から${p.goal}方面は、\n次の電車まで${Math.floor(wait)}分以上あきます。\n(次は ${t2(a.pred)})`});
-  if(S.ms.on&&b&&wait>=0&&wait<=10&&(b.pred-a.pred)/60>=S.ms.n) fireAlert({id:'ms|'+kk,level:'info',title:`この電車を逃すと、次は${Math.round((b.pred-now)/60)}分後です`,body:`${t2(a.pred)}発 ${a.destTitle}行き。次の${b.destTitle}行きは${t2(b.pred)}です。`});
+  if(S.lw.on&&wait>=S.lw.n) fireAlert({id:'lw|'+kk,level:'info',title:L('しばらく電車が来ません','電車、しばらく来ぇへんで'),body:L(`${p.our}駅から${p.goal}方面は、\n次の電車まで${Math.floor(wait)}分以上あきます。\n(次は ${t2(a.pred)})`,`${p.our}駅から${p.goal}方面は、\n次の電車まで${Math.floor(wait)}分以上あくで。\n(次は ${t2(a.pred)})`)});
+  if(S.ms.on&&b&&wait>=0&&wait<=10&&(b.pred-a.pred)/60>=S.ms.n) fireAlert({id:'ms|'+kk,level:'info',title:L(`この電車を逃すと、次は${Math.round((b.pred-now)/60)}分後です`,`これ逃したら、次は${Math.round((b.pred-now)/60)}分後やで！`),body:L(`${t2(a.pred)}発 ${a.destTitle}行き。次の${b.destTitle}行きは${t2(b.pred)}です。`,`${t2(a.pred)}発 ${a.destTitle}行き。次の${b.destTitle}行きは${t2(b.pred)}やで。`)});
  });
 }
 
@@ -1079,7 +1083,7 @@ function showNative(a,force){
  try{ if(SWREADY) SWREADY.then(reg=>reg.showNotification(title,opt)).catch(()=>{ try{ new Notification(title,opt); }catch(e){} }); else new Notification(title,opt); }catch(e){}
 }
 $('#ntfAsk').onclick=()=>{ if(!('Notification' in window)){ ntfRefresh(); return; } Notification.requestPermission().then(ntfRefresh).catch(ntfRefresh); };
-$('#tstNtf').onclick=()=>{ unlockAudio(); const go=()=>{ ntfRefresh(); setTimeout(()=>showNative({id:'tn|'+Date.now(),level:'warn',title:'通知欄のテスト',body:'この表示が出れば、通知欄は使えます。'},true),5000); };
+$('#tstNtf').onclick=()=>{ unlockAudio(); const go=()=>{ ntfRefresh(); setTimeout(()=>showNative({id:'tn|'+Date.now(),level:'warn',title:L('通知欄のテスト','通知欄のテストやで'),body:L('この表示が出れば、通知欄は使えます。','この表示が出たら、通知欄は使えるで。')},true),5000); };
  if('Notification' in window && Notification.permission==='default') Notification.requestPermission().then(go); else go(); };
 ntfRefresh();
 
@@ -1125,12 +1129,12 @@ function gpsGuard(p){
  const s=G.sel; if(!s) return; G.gp.near=null; if(s.wrong) return; const gg=stGeo(s.goal);
  if(G.gp.moving) s.rode=true;
  if(!gg) return; const dg=dist(p,gg);
- if((s.rode||s.riding) && dg<=S.gps.r && !s.fired.gps){ s.fired.gps=1; saveSel(); fireAlert({id:`gp|${s.num}|${Date.now()}`,level:'warn',title:'まもなく降りる駅です',body:`降りる駅の${s.goal}駅の近くに来ました。\n降りる準備をしてください。`}); }
+ if((s.rode||s.riding) && dg<=S.gps.r && !s.fired.gps){ s.fired.gps=1; saveSel(); fireAlert({id:`gp|${s.num}|${Date.now()}`,level:'warn',title:L('まもなく降りる駅です','もうすぐ降りるで！'),body:L(`降りる駅の${s.goal}駅の近くに来ました。\n降りる準備をしてください。`,`降りる駅の${s.goal}駅の近くに来たで。\n降りる準備しや。`)}); }
  if(!S.gps.off||!G.gp.moving) return;
  const gd=G.gp.gd; gd.push({t:p.t,d:dg}); while(gd.length&&p.t-gd[0].t>150000) gd.shift();
  if(!s.fired.gof && gd.length>=4 && p.t-gd[0].t>=60000){ const inc=gd.slice(1).filter((q,i)=>q.d>gd[i].d).length;
-  if(dg-gd[0].d>=800 && inc>=(gd.length-1)*0.7){ s.fired.gof=1; saveSel(); fireAlert({id:`gof|${s.num}|${Date.now()}`,level:'warn',title:'逆方向に進んでいるかもしれません',body:`${s.goal}駅から遠ざかっています。\n乗っている電車の向きをお確かめください。`}); } }
- if(!s.fired.gofr){ const ld=lineDist(s.line,p); if(isFinite(ld)&&ld>1500){ s.fired.gofr=1; saveSel(); fireAlert({id:`gofr|${s.num}|${Date.now()}`,level:'warn',title:'選んだ路線から離れています',body:`選んだ列車の路線から離れているようです。\n乗っている電車をお確かめください。`}); } }
+  if(dg-gd[0].d>=800 && inc>=(gd.length-1)*0.7){ s.fired.gof=1; saveSel(); fireAlert({id:`gof|${s.num}|${Date.now()}`,level:'warn',title:L('逆方向に進んでいるかもしれません','アカン、逆かもや！'),body:L(`${s.goal}駅から遠ざかっています。\n乗っている電車の向きをお確かめください。`,`${s.goal}駅から遠ざかってるで。\n電車の向き、確かめてや。`)}); } }
+ if(!s.fired.gofr){ const ld=lineDist(s.line,p); if(isFinite(ld)&&ld>1500){ s.fired.gofr=1; saveSel(); fireAlert({id:`gofr|${s.num}|${Date.now()}`,level:'warn',title:L('選んだ路線から離れています','路線から外れてるかもや'),body:L(`選んだ列車の路線から離れているようです。\n乗っている電車をお確かめください。`,`選んだ電車の路線から離れてるみたいやで。\n乗ってる電車、確かめてや。`)}); } }
 }
 function updateNote(){
 const sl=document.querySelector('.sl'); if(sl){ const lb='駅の選択'+(G.gp.auto&&G.gp.near&&G.gp.near===curStation()?'(GPS)':''); if(sl.textContent!==lb) sl.textContent=lb; }
@@ -1199,7 +1203,7 @@ function rideHtml(){
  if(s.wrong){
   const stopsAhead=lt.map((n,i)=>({n,i})).filter(o=>(down?o.i>pos+1e-6:o.i<pos-1e-6)&&(!rec||rec.titles.includes(o.n))).sort((a,b)=>down?a.i-b.i:b.i-a.i).slice(0,5);
   gi=stopsAhead.length?stopsAhead[stopsAhead.length-1].i:Math.round(pos);
-  const nn=stopsAhead[0]; warn=`<div class="tinfo bad"><b>この列車は、目的地(${esc(s.goal)})と反対方向です。</b>${nn?`次の停車駅は${esc(nn.n)}です。降りて反対側の電車に乗ると、戻れます。`:''}</div>`; }
+  const nn=stopsAhead[0]; warn=`<div class="tinfo bad"><b>${L(`この列車は、目的地(${esc(s.goal)})と反対方向です。`,`アカン、目的地(${esc(s.goal)})と逆方向やで！`)}</b>${nn?L(`次の停車駅は${esc(nn.n)}です。降りて反対側の電車に乗ると、戻れます。`,`次の停車駅は${esc(nn.n)}や。降りて反対側の電車に乗ったら、戻れるで。`):''}</div>`; }
  const start=down?Math.max(0,Math.floor(pos)-1):Math.min(lt.length-1,Math.ceil(pos)+1);
  const seq=[]; for(let i=start; down?i<=gi:i>=gi; i+=down?1:-1) seq.push(i);
  if(!seq.length||seq[seq.length-1]!==gi) seq.push(gi);
