@@ -127,6 +127,11 @@ body.rideview .sub,body.rideview .note{display:none}
 .rs.passed .nm,.rs.passed .dot{opacity:.38}
 .rs.ell .nm{font-size:.9em;color:var(--dim);font-weight:400}
 .rl{position:absolute;top:40px;height:10px;border-radius:5px;background:var(--lc);box-shadow:0 0 0 1px rgba(0,0,0,.28)}
+#ibar{padding:4px 10px;background:#fff0c9;color:#5a3a00;border-top:1px solid #b78a00;font-size:.8em;line-height:1.35;cursor:pointer}
+#ibar[hidden],body.rideview #ibar{display:none}
+#ibar .tx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+#ibar.open .tx{display:block}
+#ibar .it+.it{margin-top:3px;border-top:1px dotted #b78a00;padding-top:3px}
 .rl.past{opacity:.3}
 .rl.cut{background:repeating-linear-gradient(90deg,var(--lc) 0 6px,transparent 6px 12px);opacity:.4;box-shadow:none}
 .rs.cut .dot{border-style:dashed;opacity:.55}.rs.cut .nm{opacity:.5}
@@ -162,6 +167,7 @@ body.rideview .sub,body.rideview .note{display:none}
 </div>
 <div class="note" id="note">※駅を選ぶと、その駅の発車標を表示します。</div>
 <main id="panels" aria-live="off"></main>
+<div id="ibar" hidden></div>
 <div class="foot" id="status"></div>
 <div id="toast" role="status"><span id="toastTx"></span><button id="toastBt">元に戻す</button></div>
 
@@ -736,7 +742,8 @@ function layoutInfo(){
  return {H,ph,per,rh,one};
 }
 function render(){
- renderTrk(); renderRs();
+ try{ renderTrk(); }catch(e){}
+ try{ renderRs(); renderIbar(); }catch(e){}
  const rm=rideMode(); document.body.classList.toggle('rideview',rm);
  const showV=!!(G.sel&&G.sel.riding&&!G.rs); $('#vtabs').hidden=!showV;
  $('#vtRide').setAttribute('aria-selected',rm); $('#vtBoard').setAttribute('aria-selected',!rm);
@@ -789,10 +796,11 @@ function saveSel(){ try{ localStorage.setItem(SELKEY, JSON.stringify(G.sel)); }c
 function clearSel(){ G.sel=null; G.rs=null; G.vw='auto'; try{localStorage.removeItem(SELKEY);}catch(e){} wakeOff(); }
 function renderTrk(){
  const el=$('#trk'); const s=G.sel;
- if(!s){ el.className=''; el.innerHTML=''; return; }
+ if(!s){ el.className=''; el.innerHTML=''; el.dataset.h=''; return; }
+ let info=''; try{ info=selInfo(); }catch(e){ info=''; }
+ const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(info).replace(/\n/g,'<br>')}</b></div><div class="acts"><button class="btn" id="bRe">選び直す</button><button class="btn" id="bStop">追跡をやめる</button></div>`;
  el.className='on';
- const html=`<div class="inf">${s.riding?'乗車中':'選択中'} <b>${esc(s.time)}発 ${esc(s.type)} ${esc(s.dest)}行き</b><br><b>${esc(selInfo()).replace(/\n/g,'<br>')}</b></div><div class="acts"><button class="btn" id="bRe">選び直す</button><button class="btn" id="bStop">追跡をやめる</button></div>`;
- if(el.dataset.h!==html){ el.dataset.h=html; el.innerHTML=html; $('#bRe').onclick=()=>{ if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } }; $('#bStop').onclick=stopTrack; }
+ if(el.dataset.h!==html||!el.firstElementChild){ el.dataset.h=html; el.innerHTML=html; $('#bRe').onclick=()=>{ if(G.sel&&G.sel.riding) enterResel(); else { clearSel(); render(); } }; $('#bStop').onclick=stopTrack; }
 }
 function showToast(txt, undoFn, label){
  $('#toastBt').textContent=label||'元に戻す'; $('#toastTx').textContent=txt; $('#toast').classList.add('on'); G.undo=undoFn;
@@ -808,7 +816,7 @@ $('#panels').addEventListener('click',e=>{
  const prev=G.sel;
  clearAlerts();
  G.gp.gd=[]; G.sel={num:x.num,tid:x.tid,line:p.line,our:p.our,goal:(p.rev&&prev?prev.goal:p.goal),dir:p.dir,wrong:!!p.rev,t0:nowSec(),time:t2(x.sec),type:String((TYPES[k]||[k||''])[0]).replace('\n',''),dest:x.destTitle,destTT:x.ttDest,fired:{},seq:0};
- G.rs=null; G.vw='auto'; saveSel(); unlockAudio(); wakeOn(); trackTick();
+ G.rs=null; G.vw='auto'; saveSel(); unlockAudio(); wakeOn(); trackTick(); infoAlert(G.sel.line);
  if(!x.direct) fireAlert({id:'selw|'+x.num+'|'+Date.now(),level:'warn',title:L('この列車は目的地に停まりません','この電車、目的地には停まらへんで'),body:L(`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まりません(通過します)':'行きません(途中駅止まり)'}。`,`${x.destTitle}行きは、${p.goal}駅には${x.why==='通過'?'停まらへん(通過するで)':'行かへん(途中駅止まりやで)'}。`)});
  if(prev && prev.num!==x.num) showToast(`${G.sel.time}発 ${G.sel.dest}行きに切り替えました`, ()=>{ G.sel=prev; saveSel(); render(); });
  render();
@@ -1192,14 +1200,14 @@ function ensureInfo(line){
  G.tinfo[line]={busy:true,t:Date.now(),ok:o?o.ok:undefined,list:o?o.list:undefined};
  const g=v=>v?(typeof v==='string'?v:(v.ja||'')):'';
  odpt('odpt:TrainInformation',{'odpt:operator':OP,'odpt:railway':G.LC[line].target}).then(a=>{
-  G.tinfo[line]={ok:true,t:Date.now(),list:a.map(x=>({st:g(x['odpt:trainInformationStatus']),tx:g(x['odpt:trainInformationText'])}))}; if(rideMode()) render();
- }).catch(()=>{ G.tinfo[line]={ok:false,t:Date.now()}; if(rideMode()) render(); });
+  G.tinfo[line]={ok:true,t:Date.now(),list:a.map(x=>({st:g(x['odpt:trainInformationStatus']),tx:g(x['odpt:trainInformationText'])}))}; infoAlert(line); render();
+ }).catch(()=>{ G.tinfo[line]={ok:false,t:Date.now()}; render(); });
 }
 function infoHtml(line){
  const o=G.tinfo[line]; const nm=LINES[line].ja;
  if(!o||o.busy&&o.ok===undefined) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>確認しています…</div>`;
  if(!o.ok) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>運行情報を取得できませんでした。</div>`;
- const bad=(o.list||[]).filter(x=>x.tx&&!(!x.st&&/平常/.test(x.tx)));
+ const bad=badInfo(line);
  if(!bad.length) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>平常どおり運転しています。</div>`;
  return bad.map(x=>`<div class="tinfo bad"><b>運行情報(${esc(nm)})${x.st?'　'+esc(x.st):''}</b>${esc(x.tx)}</div>`).join('');
 }
@@ -1264,6 +1272,23 @@ function updateChgNote(){
 }
 $('#demoSc').addEventListener('change',updateChgNote);
 document.querySelector('.sbox').addEventListener('change',updateChgNote);
+
+/* ================= 発車標の運行情報の帯 / 運行情報の通知 ================= */
+function badInfo(line){ const o=G.tinfo[line]; if(!o||!o.ok) return []; return (o.list||[]).filter(x=>x.tx&&!(!x.st&&/平常/.test(x.tx))); }
+function infoAlert(line){
+ const s=G.sel; if(!s||s.line!==line||!LINES[line]) return; const bad=badInfo(line); if(!bad.length) return;
+ const key=bad.map(x=>x.st+x.tx).join('|'); let h=0; for(let i=0;i<key.length;i++) h=(h*31+key.charCodeAt(i))|0;
+ const x=bad[0]; const first=String(x.tx).split(/\n|。/)[0].slice(0,60);
+ fireAlert({id:`ti|${line}|${h}`,level:'info',title:L(`${LINES[line].ja}に運行情報が出ています`,`${LINES[line].ja}に運行情報が出てるで`),body:`${x.st?x.st+'：':''}${first}`});
+}
+function renderIbar(){
+ const el=$('#ibar'); if(!el) return; const lines=[...new Set((G.panels||[]).filter(p=>!p.rev).map(p=>p.line))];
+ lines.forEach(l=>ensureInfo(l));
+ const items=[]; lines.forEach(l=>badInfo(l).slice(0,2).forEach(x=>items.push(`<div class="it"><b>⚠ 運行情報</b>(${esc(LINES[l].ja)}${x.st?' '+esc(x.st):''})<div class="tx">${esc(x.tx)}</div></div>`)));
+ if(!items.length){ el.hidden=true; el.innerHTML=''; return; }
+ const h=items.join(''); el.hidden=false; el.classList.toggle('open',!!G.ibarOpen); if(el.dataset.h!==h){ el.dataset.h=h; el.innerHTML=h; }
+}
+$('#ibar').onclick=()=>{ G.ibarOpen=!G.ibarOpen; render(); };
 
 </script>
 </body>
