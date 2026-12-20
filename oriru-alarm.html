@@ -9,7 +9,7 @@
 <title>乗るで！降りるで！</title>
 <style>
 :root{--bg:#fff;--fg:#111;--dim:#46505a;--line:#b4bcc4;--panel:#f2f4f6;--acc:#8a5200;--accfg:#fff;--red:#b00020;--blue:#0047a8;--green:#0a6b30;--sel:#fff1cf;--fs:14px}
-body.easy .row{grid-template-columns:74px 62px 1fr 76px 50px}body.easy .chip{font-size:.68em}body.easy .top .nm small{display:none}
+body.easy .row{grid-template-columns:74px 62px 1fr 76px 62px}body.easy .chip{font-size:.68em}body.easy .top .nm small{display:none}
 body.easy{--fs:17px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg);font-family:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Noto Sans JP","Meiryo",sans-serif;font-size:var(--fs)}
@@ -56,7 +56,7 @@ main{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
 .ph{padding:6px 10px;background:var(--panel);border-left:6px solid var(--lc,#888);line-height:1.4}
 .ph b{font-size:1.05em}
 .ph .pn{color:var(--dim);font-size:.8em}
-.row{flex:1 1 auto;display:grid;grid-template-columns:56px 58px 1fr 74px 48px;gap:4px;align-items:center;min-height:40px;padding:2px 6px;border-bottom:1px solid var(--line);cursor:pointer}
+.row{flex:1 1 auto;display:grid;grid-template-columns:56px 58px 1fr 74px 58px;gap:4px;align-items:center;min-height:34px;padding:1px 6px;border-bottom:1px solid var(--line);cursor:pointer}
 .row .dt{display:none;grid-column:1/-1;font-size:.74em;color:var(--dim);line-height:1.5;padding:0 2px 3px}
 .row.open .dt{display:block}
 .row:nth-child(even){background:color-mix(in srgb,var(--panel) 60%,transparent)}
@@ -72,7 +72,8 @@ main.one .row{flex:0 0 var(--rh,60px)}
 .c-st .dl{color:var(--red);font-weight:700}.c-st .wn{color:var(--red);font-weight:700}
 .alt i{display:none;font-style:normal}.alt i.on{display:block}
 .alt.one i{display:block}
-.c-bt button{min-height:40px;width:100%;border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:8px;font-size:.72em;font-weight:700;cursor:pointer}
+.ntx{font-size:.72em;font-weight:600;color:var(--dim);line-height:1.2}
+.c-bt button{min-height:34px;width:100%;border:1px solid var(--acc);background:transparent;color:var(--acc);border-radius:8px;font-size:.72em;font-weight:700;cursor:pointer}
 .row.gone .c-bt button{border-style:dashed}
 .empty{padding:14px 10px;color:var(--dim)}
 .foot{padding:3px 10px;border-top:1px solid var(--line);font-size:.68em;color:var(--dim);line-height:1.3}
@@ -196,6 +197,8 @@ body.rideview .sub,body.rideview .note{display:none}
 
  <h3>その他</h3>
  <label><input type="checkbox" id="easy">文字を大きくする</label>
+ <label>データの更新間隔<select id="rfi"><option value="15">15秒ごと</option><option value="20">20秒ごと(標準)</option><option value="30">30秒ごと</option></select></label>
+ <div class="hint">短くすると動きが早く分かりますが、ODPTへの問い合わせが増えます。</div>
  <label style="display:block">ODPTチャレンジ2026のトークン<input type="password" id="token" autocomplete="off" spellcheck="false"></label>
  <label><input type="checkbox" id="tokShow">トークンを表示する</label>
  <div class="hint">トークンはこの端末の中にだけ保存されます。</div>
@@ -341,7 +344,8 @@ const ZH_FB = {};
 `honatsugi;本厚木;ほんあつぎ;Hon-Atsugi;本厚木|isehara;伊勢原;いせはら;Isehara;伊势原|karakida;唐木田;からきだ;Karakida;唐木田|`+
 `yoyogiuehara;代々木上原;よよぎうえはら;Yoyogi-Uehara;代代木上原|toyokatsutadai;東葉勝田台;とうようかつただい;Toyo-Katsutadai;东叶胜田台|`+
 `manzakazawaguchi;万座・鹿沢口;まんざ・かざわぐち;Manza-Kazawaguchi;万座・鹿泽口|naganoharakusatsuguchi;長野原草津口;ながのはらくさつぐち;Naganohara-Kusatsuguchi;长野原草津口|`+
-`minakami;水上;みなかみ;Minakami;水上|maebashi;前橋;まえばし;Maebashi;前桥|shinmaebashi;新前橋;しんまえばし;Shin-Maebashi;新前桥`)
+`minakami;水上;みなかみ;Minakami;水上|maebashi;前橋;まえばし;Maebashi;前桥|shinmaebashi;新前橋;しんまえばし;Shin-Maebashi;新前桥|`+
+`izumoshi;出雲市;いずもし;Izumoshi;出云市|kotohira;琴平;ことひら;Kotohira;琴平|takamatsu;高松;たかまつ;Takamatsu;高松|okayama;岡山;おかやま;Okayama;冈山`)
  .split('|').forEach(p=>{ const [k,ja,hi,en,zh]=p.split(';'); ST_FB[k]=[ja,en]; if(!YOMI[ja]) YOMI[ja]=hi; ZH_FB[ja]=zh; });
 const HOLIDAYS = new Set(('2026-01-01 2026-01-12 2026-02-11 2026-02-23 2026-03-20 2026-04-29 2026-05-03 2026-05-04 2026-05-05 2026-05-06 '+
  '2026-07-20 2026-08-11 2026-09-21 2026-09-22 2026-09-23 2026-10-12 2026-11-03 2026-11-23 '+
@@ -375,7 +379,7 @@ const DEFAULTS = {
  secs:[{line:'keihin',a:'根岸',b:'大船'},{line:'tokaido',a:'大船',b:'藤沢'}],
  st:{on:true,n:1}, mn:{on:true,n:5}, chg:{on:true}, nr:{on:true},
  lw:{on:true,n:30}, ms:{on:true,n:30}, basis:'direct', walk:0,
- out:{scr:true,snd:true,vib:true,ntf:true}, gps:{on:true,r:300,off:true}, easy:false, demoSc:'normal', speed:10
+ out:{scr:true,snd:true,vib:true,ntf:true}, gps:{on:true,r:300,off:true}, easy:false, demoSc:'normal', speed:10, rf:20
 };
 const mix = (d,s)=>{ const o={...d}; for(const k in (s||{})){ o[k]=(d[k]&&typeof d[k]==='object'&&!Array.isArray(d[k])&&s[k]&&typeof s[k]==='object')?{...d[k],...s[k]}:s[k]; } return o; };
 let S;
@@ -400,7 +404,9 @@ const CHIP = {def:{bg:'#e5e7eb',fg:'#111'},
 /* ================= 状態 ================= */
 const G = { titleById:new Map(), rails:null, LC:{}, raw:new Map(), ttRec:new Map(), stopsBy:new Map(), rtBy:{},
  serviceKey:'', status:'', open:new Set(), tab:'next', panels:[], sel:null, undo:null, lastHtml:'', demo:null, ttInfo:[] };
-function setStatus(s){ G.status=s; $('#status').textContent='※「◯◯着」は到着の目安です。　'+s; }
+function setStatus(s){ G.status=s; $('#status').innerHTML=esc('※「◯◯着」は到着の目安です。　'+s)+'<span id="stale" style="color:var(--red);font-weight:700"></span>'; staleCheck(); }
+function staleAge(){ return (S.demo||!S.token||!G.rtOk)?0:(Date.now()-G.rtOk)/1000; }
+function staleCheck(){ const el=$('#stale'); if(!el) return; const a=staleAge(); const t=a>90?`　⚠${Math.floor(a/60)}分以上更新できていません`:''; if(el.textContent!==t) el.textContent=t; }
 function setTitle(id, tt){ if(!id||!tt) return; const ja=tt.ja||tt['ja-Jpan']; if(ja) G.titleById.set(id, ja); }
 function titleOf(id){
  const t=G.titleById.get(id); if(t) return t; if(!id) return '';
@@ -413,9 +419,11 @@ const nowSec = () => (S.demo && G.dm) ? G.dm.t0 + (Date.now()-G.dm.r0)/1000*(+S.
 /* ================= 通信 ================= */
 async function odpt(type, params){
  const q = Object.entries({...params,'acl:consumerKey':S.token}).map(([k,v])=>`${k}=${encodeURIComponent(v)}`).join('&');
- const r = await fetch(`${API}${type}?${q}`);
- if(!r.ok) throw new Error(`${type} ${r.status}`);
- return r.json();
+ const ac=new AbortController(); const to=setTimeout(()=>ac.abort(),10000);
+ try{ const r = await fetch(`${API}${type}?${q}`,{signal:ac.signal});
+  if(!r.ok) throw new Error(`${type} ${r.status}`);
+  return await r.json();
+ } finally { clearTimeout(to); }
 }
 const railTitle = r => (r['odpt:railwayTitle']&&r['odpt:railwayTitle'].ja) || r['dc:title'] || '';
 function findRail(ids, kw, must){
@@ -527,6 +535,10 @@ function buildStops(line, our){
 }
 async function refreshRT(){
  if(S.demo||!S.token) return;
+ if(G.rtBusy&&Date.now()-G.rtBusy<25000) return; G.rtBusy=Date.now();
+ try{ await refreshRT0(); } finally { G.rtBusy=0; }
+}
+async function refreshRT0(){
  let ok=false, cnt=0;
  for(const key of usedLines()){
   const lc=G.LC[key]; if(!lc) continue; const map=new Map();
@@ -542,7 +554,7 @@ async function refreshRT(){
   }
   G.rtBy[key]=map; cnt+=map.size;
  }
- if(ok){ const p=jst(); setStatus(`列車位置 ${pad(p.h)}:${pad(p.mi)}:${pad(p.s)} 更新(${cnt}本)`); }
+ if(ok){ G.rtOk=Date.now(); const p=jst(); setStatus(`列車位置 ${pad(p.h)}:${pad(p.mi)}:${pad(p.s)} 更新(${cnt}本)`); }
  else setStatus('列車位置を取得できません');
  refreshView();
 }
@@ -616,7 +628,7 @@ function computePool(p){
  const sv=serviceNow(); const rtm=G.rtBy[p.line]||new Map();
  const stops=G.stopsBy.get(skey(p.line,p.our))||[]; const dir=p.dir; const now=nowSec();
  return stops.filter(s=>s.dir===dir && calOK(s.cal,sv.holiday)).map(s=>{
-  const r=rtm.get(s.num); const delay=r?r.delay:0; const dm=Math.floor(delay/60); const eff=dm>2?dm:0;
+  const r=rtm.get(s.num); const delay=r?r.delay:0; const eff=Math.floor(effDelaySec(p.line,dir,G.ttRec.get(s.tid),r)/60);
   let departed=false, atSt=false;
   if(r){
    const fi=lt.indexOf(r.fromT); const ti=r.toT?lt.indexOf(r.toT):-1;
@@ -683,12 +695,13 @@ function detailText(x,p){
  if(x.destTitle!==x.ttDest) bits.push(`走行中の行先 ${x.destTitle}`);
  if(!x.direct) bits.push(x.why==='通過'?`※行先の( )は、${p.goal}駅を通過することを示します`:`※行先の( )は、${p.goal}駅の手前で終わることを示します`);
  if(x.r) bits.push(x.r.toT?`位置 ${x.r.fromT}→${x.r.toT}`:`位置 ${x.r.fromT}に停車中`);
- bits.push(x.delay>0?`遅れ ${Math.round(x.delay/60)}分(${x.delay}秒)`:'遅れなし');
+ bits.push(x.delay>0?`遅れ ${Math.round(x.delay/60)}分(${x.delay}秒)`:'遅れなし'); if(x.dm>0) bits.push(`見込の遅れ ${x.dm}分`);
  if(x.arrAt!=null) bits.push(`${p.goal}着 ${t2(x.arrAt)}(目安)`);
  return bits.join('　');
 }
 function rowHtml(x,p,pi){
- const k=typeKey(x,p); const tt=(TYPES[k]||[k||''])[0]; const cs=CHIP[k]||CHIP.def;
+ const k=typeKey(x,p); let tt=(TYPES[k]||[k||''])[0]; const cs=CHIP[k]||CHIP.def;
+ { const flat=String(tt).replace(/\n/g,''); if(/^[\u4e00-\u9fff]{1,4}$/.test(flat)) tt=flat; }
  const timeItems = x.departed ? [{t:`${t2(x.dsec!=null?x.dsec:x.sec)}\n発車済`}] : [{t:t2(x.dsec!=null?x.dsec:x.sec)}];
  const isSel = G.sel && G.sel.num===x.num && G.sel.line===p.line;
  const rk=rowKey(x,p); const open=G.open.has(rk);
@@ -696,17 +709,18 @@ function rowHtml(x,p,pi){
  return `<div class="row${x.departed?' gone':''}${isSel?' selrow':''}${open?' open':''}" data-k="${esc(rk)}">`+
   `<div><span class="chip" style="background:${cs.bg};color:${cs.fg}">${nl(tt)}</span></div>`+
   `<div class="c-tm">${alt(timeItems)}</div>`+
-  `<div class="c-ds ${destCls(x,p)}">${nl(destText(x,p))}</div>`+
+  `<div class="c-ds ${destCls(x,p)}">${nl(destText(x,p))}${x.direct?'':`<div class="ntx">${x.why==='通過'?'目的地通過':'途中駅止まり'}</div>`}</div>`+
   `<div class="c-st">${alt(statusItems(x,p))}</div>`+
   `<div class="c-bt"><button class="selbtn" data-p="${pi}" data-n="${esc(x.num)}" aria-label="${esc(label)}">${isSel?'選択中':'選択'}</button></div>`+
   `<div class="dt">${esc(detailText(x,p))}</div></div>`;
 }
 function layoutInfo(){
  const m=$('#panels'); const H=m.clientHeight||600; const ph=(m.querySelector('.ph')||{}).offsetHeight||(S.easy?40:36);
- const easy=document.body.classList.contains('easy'); const minRow=easy?64:54;
- const per=Math.max(1,Math.min(3,Math.floor((H-2*(ph+8))/2/minRow)));
+ const easy=document.body.classList.contains('easy'); const minRow=easy?52:44;
+ const per=Math.max(1,Math.min(5,Math.floor((H-2*(ph+8))/2/minRow)));
  let rh=Math.max(minRow,(H-2*(ph+8))/(2*per));
- return {H,ph,per,rh};
+ const one=Math.max(1,Math.min(7,Math.floor((H-ph-8)/rh)));
+ return {H,ph,per,rh,one};
 }
 function render(){
  renderTrk(); renderRs();
@@ -715,10 +729,11 @@ function render(){
  $('#vtRide').setAttribute('aria-selected',rm); $('#vtBoard').setAttribute('aria-selected',!rm);
  if(rm){ const mm=$('#panels'); mm.classList.remove('one'); ensureInfo(G.sel.line); const h=rideHtml(); if(G.lastHtml!==h){ mm.innerHTML=h; G.lastHtml=h; } return; }
  const tab=G.tab; let html='';
- const PS = G.rs&&G.sel ? G.panels.filter(p=>G.rs.rev ? p.rev : (!p.rev&&p.line===G.sel.line&&p.dir===G.sel.dir)).map(p=>Object.assign({},p,{n:5})) : G.panels; G.vp=PS;
- const LI=layoutInfo(); const multi=PS.length>1;
+ const LI=layoutInfo();
+ const PS0 = G.rs&&G.sel ? G.panels.filter(p=>G.rs.rev ? p.rev : (!p.rev&&p.line===G.sel.line&&p.dir===G.sel.dir)) : G.panels;
+ const PS = PS0.length===1 ? PS0.map(p=>Object.assign({},p,{n:LI.one})) : PS0; G.vp=PS; const multi=PS.length>1;
  PS.forEach((p0,pi)=>{
-  const p=Object.assign({},p0); p.pool=p0.pool; if(multi) p.n=Math.min(p0.n,LI.per);
+  const p=Object.assign({},p0); p.pool=p0.pool; if(multi) p.n=LI.per;
   const rows=pickRows(p.pool||[],p,tab);
   html+=`<section class="panel" style="--lc:${lineColor(p.line)};--n:${p.n}"><div class="ph"><b>${esc(LINES[p.line].ja)}</b>　${esc(p.our)}駅　${p.rev?'<span style="color:var(--red)">逆方向</span>('+esc(p.term)+'方面)':esc(p.goal)+'方面'}発車標`+
    (tab==='direct'?`<span class="pn">　${esc(p.goal)}方面直通のみ</span>`:'')+`</div>`+
@@ -734,6 +749,13 @@ function applyAlt(){
  const idx=Math.floor(Date.now()/3000);
  document.querySelectorAll('.alt:not(.one)').forEach(el=>{ const k=idx%el.children.length; [...el.children].forEach((c,i)=>c.classList.toggle('on',i===k)); });
 }
+function effDelaySec(line,dir,rec,r){
+ let base=0; if(r){ const dm=Math.floor(r.delay/60); base=dm>2?dm*60:0; }
+ if(rec&&r){ const lt=(G.LC[line]||{}).lineTitles||[]; const fi=lt.indexOf(r.fromT);
+  if(fi>=0){ for(let j=0;j<rec.titles.length;j++){ const ti=lt.indexOf(rec.titles[j]); if(ti<0) continue; if(!(dir==='down'?ti>fi:ti<fi)) continue;
+    const sc=rec.arr[j]; if(sc!=null){ const lb=nowSec()-sc; if(lb>180&&lb>base) base=Math.floor(lb/60)*60; } break; } } }
+ return base;
+}
 function stopsLeft(s,rec,r){
  const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal); if(!rec||!r||gi<0) return null;
  const fi=lt.indexOf(r.fromT); if(fi<0) return null; let k=0;
@@ -746,7 +768,7 @@ function selInfo(){
  if(s.wrong) return `目的地(${s.goal})と反対方向の列車です`;
  const rec=G.ttRec.get(s.tid); const gx=rec?rec.titles.lastIndexOf(s.goal):-1;
  if(!rec||gx<0||!rec.arr||rec.arr[gx]==null) return `${s.goal}駅への到着の目安は、計算できません`;
- const r=(G.rtBy[s.line]||new Map()).get(s.num); const dm=r?Math.floor(r.delay/60):0; const arr=rec.arr[gx]+(dm>2?dm:0)*60;
+ const r=(G.rtBy[s.line]||new Map()).get(s.num); const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r);
  const min=Math.round((arr-nowSec())/60); const k=stopsLeft(s,rec,r);
  return min>=0 ? `${s.goal}駅まであと${min}分見込${k>0?`(あと${k}駅)`:''}\n到着予想 ${t2(arr)}` : `${s.goal}駅に到着している見込みです(${t2(arr)})`;
 }
@@ -791,7 +813,7 @@ function demoGenPanel(p,pi,sc,base){
   const L=LINES[p.line]; const lt=G.LC[p.line].lineTitles; const oi=lt.indexOf(p.our), gi=lt.indexOf(p.goal);
   const step=gi>oi?1:-1; const stn=L.stations.map(norm); const term=p.dir==='down'?stn[stn.length-1]:stn[0];
   const ty=L.demo; const key=skey(p.line,p.our); const arr=G.stopsBy.get(key)||[]; G.stopsBy.set(key,arr);
-  const mins = sc==='wait' ? [-3,35,80,90,100,110,120] : [-3,2,8,15,22,31,40];
+  const mins = sc==='wait' ? [-3,35,80,90,100,110,120,130,140] : [-3,2,8,15,22,31,40,50,60];
   mins.forEach((m,i)=>{
    const num=`${700+pi*20+i}${p.line==='tokaido'?'M':'K'}`; const sec=base+m*60; const tid='demo-'+num;
    let dest=term; let di=lt.indexOf(dest);
@@ -868,7 +890,7 @@ function openSettings(){
  v('stOn',S.st.on); v('stN',S.st.n); v('mnOn',S.mn.on); v('mnN',S.mn.n); v('chgOn',S.chg.on); v('nrOn',S.nr.on);
  v('lwOn',S.lw.on); v('lwN',S.lw.n); v('msOn',S.ms.on); v('msN',S.ms.n); v('basis',S.basis); v('walk',S.walk);
  v('oScr',S.out.scr); v('oSnd',S.out.snd); v('oVib',S.out.vib); v('oNtf',S.out.ntf);
- v('demoSc',S.demoSc); v('speed',S.speed); v('gOn',S.gps.on); v('gR',S.gps.r); v('gOff',S.gps.off); v('easy',S.easy); v('token',S.token); v('demo',S.demo);
+ v('demoSc',S.demoSc); v('speed',S.speed); v('rfi',S.rf); v('gOn',S.gps.on); v('gR',S.gps.r); v('gOff',S.gps.off); v('easy',S.easy); v('token',S.token); v('demo',S.demo);
  $('#set').classList.add('on');
 }
 function saveSettings(){
@@ -883,7 +905,7 @@ function saveSettings(){
  S.secs=secs; S.st={on:c('stOn'),n:n('stN',1)}; S.mn={on:c('mnOn'),n:n('mnN',5)}; S.chg={on:c('chgOn')}; S.nr={on:c('nrOn')};
  S.lw={on:c('lwOn'),n:n('lwN',30)}; S.ms={on:c('msOn'),n:n('msN',30)}; S.basis=$('#basis').value; S.walk=n('walk',0);
  S.out={scr:c('oScr'),snd:c('oSnd'),vib:c('oVib'),ntf:c('oNtf')}; S.gps={on:c('gOn'),r:n('gR',300),off:c('gOff')};
- const oldKey=[S.demo,S.demoSc,S.speed].join(); S.easy=c('easy'); S.token=$('#token').value.trim(); S.demo=c('demo'); S.demoSc=$('#demoSc').value; S.speed=+$('#speed').value; S.cur='';
+ const oldKey=[S.demo,S.demoSc,S.speed].join(); S.easy=c('easy'); S.token=$('#token').value.trim(); S.demo=c('demo'); S.demoSc=$('#demoSc').value; S.speed=+$('#speed').value; S.rf=+$('#rfi').value||20; S.cur='';
  if([S.demo,S.demoSc,S.speed].join()!==oldKey) clearSel();
  save(); location.reload();
 }
@@ -986,9 +1008,13 @@ function trackTick(){
   }
   // ◯分手前
   if(S.mn.on&&!s.fired.mn&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
-   const dm=Math.floor(r.delay/60); const arr=rec.arr[gx]+(dm>2?dm:0)*60; const min=Math.ceil((arr-nowSec())/60);
-   if(min<=S.mn.n&&min>=0){ s.fired.mn=1; dirty=true;
+   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
+   if(min<=S.mn.n&&min>=0){ s.fired.mn=1; s.mnArr=arr; s.mnC=1; dirty=true;
     fireAlert({id:`mn|${s.num}|${Date.now()}`,level:'warn',title:`あと約${Math.max(min,1)}分で降りる駅です`,body:`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(目安)`}); }
+  } else if(S.mn.on&&s.fired.mn&&s.mnArr!=null&&(s.mnC||1)<4&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
+   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
+   if(arr-s.mnArr>=180&&min>=0){ const c=(s.mnC||1)+1; s.mnC=c; s.mnArr=arr; dirty=true;
+    fireAlert({id:`mn${c}|${s.num}|${Date.now()}`,level:'warn',title:`【予想が更新されました・${c}回目】あと約${Math.max(min,1)}分です`,body:`遅れのため、到着予想が${t2(arr)}に変わりました。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(${c}回目のお知らせ)`}); }
   }
  }
  if(dirty) saveSel();
@@ -1021,7 +1047,18 @@ async function start(){
  else if(S.token){ setStatus('準備中…'); await setupODPT(); await refreshRT(); refreshView(); }
  else { setStatus('トークン未設定です。設定から入力するか、デモモードを使ってください。'); usedLines().forEach(lineSetup); refreshView(); openSettings(); }
  setInterval(refreshView,S.demo?1000:5000);
- setInterval(refreshRT,30000);
+ G.rtOk=Date.now();
+ setInterval(()=>{ if(document.hidden&&!G.sel) return; refreshRT(); },(S.rf||20)*1000);
+ document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ refreshRT(); refreshView(); } });
+ window.addEventListener('online',()=>refreshRT());
+ setInterval(()=>{ staleCheck(); if(S.demo||!S.token) return; const a=staleAge();
+  if(a>60&&G.rtBusy&&Date.now()-G.rtBusy>20000) G.rtBusy=0;
+  if(a>60&&!G.rtBusy) refreshRT();
+  if(a>120&&!document.hidden&&navigator.onLine&&/^https?:/.test(location.protocol)){
+   let last=0; try{ last=+sessionStorage.getItem('oriru.rl')||0; }catch(e){}
+   if(Date.now()-last>300000){ const ac=new AbortController(); setTimeout(()=>ac.abort(),5000);
+    fetch(location.href.split('#')[0],{method:'HEAD',cache:'no-store',signal:ac.signal}).then(r=>{ if(r.ok){ try{ sessionStorage.setItem('oriru.rl',String(Date.now())); }catch(e){} location.reload(); } }).catch(()=>{}); }
+  } },10000);
  setInterval(async()=>{ if(!S.demo&&S.token&&serviceNow().key!==G.serviceKey){ G.raw.clear(); G.stopsBy.clear(); await loadRaw(); refreshView(); } },60000);
 }
 start();
@@ -1126,7 +1163,7 @@ function ridePos(s,rec,r,lt){
   if(fi>=0){ if(!r.toT) return fi; const ti=lt.indexOf(r.toT); if(ti<0) return fi;
    let f=.5;
    if(rec){ const a=rec.titles.indexOf(r.fromT), b=rec.titles.lastIndexOf(r.toT);
-    if(a>=0&&b>=0&&rec.dep[a]!=null&&rec.arr[b]!=null&&rec.arr[b]>rec.dep[a]){ const dm=Math.floor(r.delay/60); f=(now-(dm>2?dm:0)*60-rec.dep[a])/(rec.arr[b]-rec.dep[a]); f=Math.max(.05,Math.min(.95,f)); } }
+    if(a>=0&&b>=0&&rec.dep[a]!=null&&rec.arr[b]!=null&&rec.arr[b]>rec.dep[a]){ f=(now-effDelaySec(s.line,s.dir,rec,r)-rec.dep[a])/(rec.arr[b]-rec.dep[a]); f=Math.max(.05,Math.min(.95,f)); } }
    return fi+(ti-fi)*f; } }
  if(rec){ const T=rec.titles;
   for(let j=T.length-1;j>=0;j--){ if(rec.dep[j]!=null&&rec.dep[j]<=now){ const a=lt.indexOf(T[j]); if(a<0) break;
@@ -1188,11 +1225,12 @@ function rideHtml(){
  const diagram=`<div class="rd" style="--lc:${col};width:${TW}px" role="img" aria-label="${esc(s.goal)}駅までの路線図"><div class="rl past" style="left:${x0}px;width:${Math.max(0,tc-x0)}px"></div><div class="rl" style="left:${tc}px;width:${Math.max(0,x1-tc)}px"></div><div class="trn" style="left:${tc}px">▶</div><div class="rdrow">${cells}</div></div>`;
  // 次の駅
  let nx='';
- if(rec){ const dm=r?Math.floor(r.delay/60):0; const eff=(dm>2?dm:0)*60;
+ if(rec){ const eff=effDelaySec(s.line,s.dir,rec,r); const dm=Math.floor(eff/60);
   const nxt=items.find(it=>it.stop&&(down?it.i>pos+1e-6:it.i<pos-1e-6));
   if(nxt){ const ix=rec.titles.indexOf(nxt.n); const sc=ix>=0?rec.arr[ix]:null; const t=sc==null?'':(eff>0?` ${t2(sc)}着(遅れ${dm}分 ${t2(sc+eff)}見込)`:` ${t2(sc)}着`); nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
   const k=(r&&!s.wrong)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
- return `<div class="ride">${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
+ const stale=staleAge()>90?`<div class="tinfo bad"><b>位置情報が古い可能性があります</b>${Math.floor(staleAge()/60)}分以上、新しい情報を受け取れていません。トンネルなどで通信が切れているかもしれません。</div>`:'';
+ return `<div class="ride">${stale}${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
 }
 
 function stopTrack(){
