@@ -1192,23 +1192,37 @@ function ridePos(s,rec,r,lt){
     return a; } } }
  return oi;
 }
-G.tinfo={};
+G.tinfo={}; G.tiAll={t:0,busy:false};
 function ensureInfo(line){
  const o=G.tinfo[line]; if(o&&(o.busy||Date.now()-o.t<120000)) return;
  if(S.demo){ const on=S.demoSc==='info'; G.tinfo[line]={ok:true,t:Date.now(),list:on?[{st:'遅延',tx:`${LINES[line].ja}は、線路に人が立ち入った影響で、一部の列車に遅れが出ています。`}]:[]}; return; }
  if(!S.token){ G.tinfo[line]={ok:false,t:Date.now()}; return; }
+ /* 会社名のコードが運行情報だけ違う(jre-is)ため、会社名は指定せず全件を取り、路線で振り分ける */
  G.tinfo[line]={busy:true,t:Date.now(),ok:o?o.ok:undefined,list:o?o.list:undefined};
+ if(G.tiAll.busy) return;
+ if(Date.now()-G.tiAll.t<60000 && G.tiAll.arr){ applyInfo(G.tiAll.arr); return; }
+ G.tiAll.busy=true;
+ odpt('odpt:TrainInformation',{}).then(a=>{
+  G.tiAll={t:Date.now(),busy:false,arr:Array.isArray(a)?a:[]}; applyInfo(G.tiAll.arr);
+ }).catch(e=>{ G.tiAll.busy=false; for(const k of Object.keys(G.tinfo)){ if(G.tinfo[k].busy) G.tinfo[k]={ok:false,t:Date.now()}; } render(); });
+}
+function applyInfo(arr){
  const g=v=>v?(typeof v==='string'?v:(v.ja||'')):'';
- odpt('odpt:TrainInformation',{'odpt:operator':OP,'odpt:railway':G.LC[line].target}).then(a=>{
-  G.tinfo[line]={ok:true,t:Date.now(),list:a.map(x=>({st:g(x['odpt:trainInformationStatus']),tx:g(x['odpt:trainInformationText'])}))}; infoAlert(line); render();
- }).catch(()=>{ G.tinfo[line]={ok:false,t:Date.now()}; render(); });
+ for(const k of Object.keys(G.tinfo)){
+  if(!G.tinfo[k].busy) continue;
+  const tg=G.LC[k]&&G.LC[k].target;
+  const list=arr.filter(x=>x['odpt:railway']===tg).map(x=>({st:g(x['odpt:trainInformationStatus']),tx:g(x['odpt:trainInformationText'])}));
+  G.tinfo[k]={ok:true,t:Date.now(),list};
+  try{ infoAlert(k); }catch(e){}
+ }
+ render();
 }
 function infoHtml(line){
  const o=G.tinfo[line]; const nm=LINES[line].ja;
  if(!o||o.busy&&o.ok===undefined) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>確認しています…</div>`;
  if(!o.ok) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>運行情報を取得できませんでした。</div>`;
  const bad=badInfo(line);
- if(!bad.length) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>平常どおり運転しています。</div>`;
+ if(!bad.length) return `<div class="tinfo"><b>運行情報(${esc(nm)})</b>いま、この路線の運行情報は出ていません。</div>`;
  return bad.map(x=>`<div class="tinfo bad"><b>運行情報(${esc(nm)})${x.st?'　'+esc(x.st):''}</b>${esc(x.tx)}</div>`).join('');
 }
 function rideHtml(){
