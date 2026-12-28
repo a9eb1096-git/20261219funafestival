@@ -769,8 +769,9 @@ function applyAlt(){
  const idx=Math.floor(Date.now()/3000);
  document.querySelectorAll('.alt:not(.one)').forEach(el=>{ const k=idx%el.children.length; [...el.children].forEach((c,i)=>c.classList.toggle('on',i===k)); });
 }
-function effDelaySec(line,dir,rec,r){
- let base=0; if(r){ const dm=Math.floor(r.delay/60); base=dm>2?dm*60:0; }
+function effDelaySec(line,dir,rec,r,fine){
+ /* fine=true: 到着予想・通知の計算用(1分遅れも反映)。省略時: 画面の「+N分」表示用(3分以上のみ) */
+ let base=0; if(r){ const dm=Math.floor(r.delay/60); base=(fine?dm>0:dm>2)?dm*60:0; }
  if(rec&&r){ const lt=(G.LC[line]||{}).lineTitles||[]; const fi=lt.indexOf(r.fromT);
   if(fi>=0){ for(let j=0;j<rec.titles.length;j++){ const ti=lt.indexOf(rec.titles[j]); if(ti<0) continue; if(!(dir==='down'?ti>fi:ti<fi)) continue;
     const sc=rec.arr[j]; if(sc!=null){ const lb=nowSec()-sc; if(lb>180&&lb>base) base=Math.floor(lb/60)*60; } break; } } }
@@ -783,14 +784,30 @@ function stopsLeft(s,rec,r){
   const beyond=s.dir==='down'?ti>fi:ti<fi, upto=s.dir==='down'?ti<=gi:ti>=gi; if(beyond&&upto) k++; }
  return k;
 }
+function termInfo(s){
+ const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal); const dd=(!s.wrong&&s.dest)?lt.indexOf(norm(s.dest)):-1;
+ if(gi<0||dd<0) return null; const un=(s.dir==='down')?dd<gi:dd>gi; return un?{name:lt[dd],dd}:null;
+}
 function selInfo(){
  const s=G.sel; if(!s) return '';
  if(s.wrong) return `目的地(${s.goal})と反対方向の列車です`;
+ /* 行き先が変わり、この列車が目的地の手前までしか行かないとき: 目的地の到着予想は出さず、終点までの案内にする */
+ const tm=termInfo(s);
+ if(tm){
+  const rc=G.ttRec.get(s.tid); const ix=rc?rc.titles.lastIndexOf(tm.name):-1; const rr=(G.rtBy[s.line]||new Map()).get(s.num);
+  if(rc&&ix>=0&&rc.arr&&rc.arr[ix]!=null){ const ar=rc.arr[ix]+effDelaySec(s.line,s.dir,rc,rr,true); const mn=Math.round((ar-nowSec())/60);
+   return (mn>=0?`この列車は${tm.name}駅まで あと${mn}分見込(${t2(ar)}着)`:`この列車は${tm.name}駅までです`)+`\n${s.goal}駅には行きません。乗り換えが必要です`; }
+  return `この列車は${tm.name}駅までです\n${s.goal}駅には行きません。乗り換えが必要です`;
+ }
  const rec=G.ttRec.get(s.tid); const gx=rec?rec.titles.lastIndexOf(s.goal):-1;
  if(!rec||gx<0||!rec.arr||rec.arr[gx]==null) return `${s.goal}駅への到着の目安は、計算できません`;
- const r=(G.rtBy[s.line]||new Map()).get(s.num); const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r);
+ const r=(G.rtBy[s.line]||new Map()).get(s.num); const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r,true);
  const min=Math.round((arr-nowSec())/60); const k=stopsLeft(s,rec,r);
- return min>=0 ? `${s.goal}駅まであと${min}分見込${k>0?`(あと${k}駅)`:''}\n到着予想 ${t2(arr)}` : `${s.goal}駅に到着している見込みです(${t2(arr)})`;
+ if(min>=0) return `${s.goal}駅まであと${min}分見込${k>0?`(あと${k}駅)`:''}\n到着予想 ${t2(arr)}`;
+ /* 予想時刻は過ぎたが、列車の位置はまだ目的地の手前 → 「着いた」とは言わない */
+ const lt=(G.LC[s.line]||{}).lineTitles||[]; const gi=lt.indexOf(s.goal), fi=r?lt.indexOf(r.fromT):-1;
+ const before=r&&gi>=0&&fi>=0&&!((fi===gi&&!r.toT)||(s.dir==='down'?fi>gi:fi<gi));
+ return before ? `${s.goal}駅まで、もうすぐの見込みです${k>0?`(あと${k}駅)`:''}\n予定 ${t2(arr)}` : `${s.goal}駅に到着している見込みです(${t2(arr)})`;
 }
 function saveSel(){ try{ localStorage.setItem(SELKEY, JSON.stringify(G.sel)); }catch(e){} }
 function clearSel(){ G.sel=null; G.rs=null; G.vw='auto'; try{localStorage.removeItem(SELKEY);}catch(e){} wakeOff(); }
@@ -1029,11 +1046,11 @@ function trackTick(){
   }
   // ◯分手前
   if(S.mn.on&&!s.fired.mn&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
-   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
+   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r,true); const min=Math.ceil((arr-nowSec())/60);
    if(min<=S.mn.n&&min>=0){ s.fired.mn=1; s.mnArr=arr; s.mnC=1; dirty=true;
     fireAlert({id:`mn|${s.num}|${Date.now()}`,level:'warn',title:L(`あと約${Math.max(min,1)}分で降りる駅です`,`あと約${Math.max(min,1)}分で降りるで！`),body:L(`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(目安)`,`降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分やで。(目安)`)}); }
   } else if(S.mn.on&&s.fired.mn&&s.mnArr!=null&&(s.mnC||1)<4&&gx>=0&&rec.arr&&rec.arr[gx]!=null){
-   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r); const min=Math.ceil((arr-nowSec())/60);
+   const arr=rec.arr[gx]+effDelaySec(s.line,s.dir,rec,r,true); const min=Math.ceil((arr-nowSec())/60);
    if(arr-s.mnArr>=180&&min>=0){ const c=(s.mnC||1)+1; s.mnC=c; s.mnArr=arr; dirty=true;
     fireAlert({id:`mn${c}|${s.num}|${Date.now()}`,level:'warn',title:L(`【予想が更新されました・${c}回目】あと約${Math.max(min,1)}分です`,`【予想が変わったで・${c}回目】あと約${Math.max(min,1)}分や`),body:L(`遅れのため、到着予想が${t2(arr)}に変わりました。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分です。(${c}回目のお知らせ)`,`遅れてるから、到着予想が${t2(arr)}に変わったで。\n降りる駅(${s.goal})まで、あと約${Math.max(min,1)}分や。(${c}回目のお知らせ)`)}); }
   }
@@ -1069,7 +1086,12 @@ async function start(){
  else { setStatus('トークン未設定です。設定から入力するか、デモモードを使ってください。'); usedLines().forEach(lineSetup); refreshView(); openSettings(); }
  setInterval(refreshView,S.demo?1000:5000);
  G.rtOk=Date.now();
- setInterval(()=>{ if(document.hidden&&!G.sel) return; refreshRT(); },(S.rf||20)*1000);
+ /* 更新間隔: ふだんは設定どおり。乗車中・発車3分前からは15秒(設定が短ければそちら) */
+ (function rfLoop(){
+  const base=(S.rf||20)*1000; let ms=base;
+  try{ const s=G.sel; if(s&&!s.wrong){ let near=!!s.riding; if(!near){ const rec=G.ttRec.get(s.tid); const ix=rec?rec.titles.indexOf(s.our):-1; const d=(rec&&ix>=0&&rec.dep[ix]!=null)?rec.dep[ix]:(s.time!=null?s.time:null); if(typeof d==='number'&&d-nowSec()<=180) near=true; } if(near) ms=Math.min(base,15000); } }catch(e){}
+  setTimeout(()=>{ try{ if(!(document.hidden&&!G.sel)) refreshRT(); }catch(e){} rfLoop(); },ms);
+ })();
  document.addEventListener('visibilitychange',()=>{ if(!document.hidden){ refreshRT(); refreshView(); } });
  window.addEventListener('online',()=>refreshRT());
  setInterval(()=>{ staleCheck(); if(S.demo||!S.token) return; const a=staleAge();
@@ -1184,7 +1206,7 @@ function ridePos(s,rec,r,lt){
   if(fi>=0){ if(!r.toT) return fi; const ti=lt.indexOf(r.toT); if(ti<0) return fi;
    let f=.5;
    if(rec){ const a=rec.titles.indexOf(r.fromT), b=rec.titles.lastIndexOf(r.toT);
-    if(a>=0&&b>=0&&rec.dep[a]!=null&&rec.arr[b]!=null&&rec.arr[b]>rec.dep[a]){ f=(now-effDelaySec(s.line,s.dir,rec,r)-rec.dep[a])/(rec.arr[b]-rec.dep[a]); f=Math.max(.05,Math.min(.95,f)); } }
+    if(a>=0&&b>=0&&rec.dep[a]!=null&&rec.arr[b]!=null&&rec.arr[b]>rec.dep[a]){ f=(now-effDelaySec(s.line,s.dir,rec,r,true)-rec.dep[a])/(rec.arr[b]-rec.dep[a]); f=Math.max(.05,Math.min(.95,f)); } }
    return fi+(ti-fi)*f; } }
  if(rec){ const T=rec.titles;
   for(let j=T.length-1;j>=0;j--){ if(rec.dep[j]!=null&&rec.dep[j]<=now){ const a=lt.indexOf(T[j]); if(a<0) break;
@@ -1262,10 +1284,10 @@ function rideHtml(){
  const diagram=`<div class="rd" style="--lc:${col};width:${TW}px" role="img" aria-label="${esc(s.goal)}駅までの路線図"><div class="rl past" style="left:${x0}px;width:${Math.max(0,tc-x0)}px"></div><div class="rl" style="left:${tc}px;width:${Math.max(0,xd-tc)}px"></div>${unreach&&x1>xd?`<div class="rl cut" style="left:${xd}px;width:${x1-xd}px"></div>`:''}<div class="trn" style="left:${tc}px">▶</div><div class="rdrow">${cells}</div></div>`;
  // 次の駅
  let nx='';
- if(rec){ const eff=effDelaySec(s.line,s.dir,rec,r); const dm=Math.floor(eff/60);
+ if(rec){ const eff=effDelaySec(s.line,s.dir,rec,r), effF=effDelaySec(s.line,s.dir,rec,r,true); const dm=Math.floor(eff/60);
   const nxt=items.find(it=>it.stop&&(down?it.i>pos+1e-6:it.i<pos-1e-6));
-  if(nxt){ const ix=rec.titles.indexOf(nxt.n); const sc=ix>=0?rec.arr[ix]:null; const t=sc==null?'':(eff>0?` ${t2(sc)}着(遅れ${dm}分 ${t2(sc+eff)}見込)`:` ${t2(sc)}着`); nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
-  const k=(r&&!s.wrong)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
+  if(nxt){ const ix=rec.titles.indexOf(nxt.n); const sc=ix>=0?rec.arr[ix]:null; const t=sc==null?'':(eff>0?` ${t2(sc)}着(遅れ${dm}分 ${t2(sc+eff)}見込)`:(effF>0?` ${t2(sc)}着(${t2(sc+effF)}見込)`:` ${t2(sc)}着`)); nx=`次の停車駅は <b>${esc(nxt.n)}</b>${t}`; }
+  const k=(r&&!s.wrong&&!unreach)?stopsLeft(s,rec,r):null; if(k!=null&&k>0) nx+=`${nx?'<br>':''}降りる駅(${esc(s.goal)})まで あと${k}駅`; }
  if(unreach) warn+=`<div class="tinfo bad"><b>${L(`この列車は、${esc(lt[dd])}駅までです。`,`この電車は、${esc(lt[dd])}駅までやで。`)}</b>${L(`目的地(${esc(s.goal)})までは行きません。点線の先は、この列車では行けません。`,`目的地(${esc(s.goal)})までは行かへんで。点線の先は、この電車では行かれへん。`)}</div>`;
  const stale=staleAge()>90?`<div class="tinfo bad"><b>位置情報が古い可能性があります</b>${Math.floor(staleAge()/60)}分以上、新しい情報を受け取れていません。トンネルなどで通信が切れているかもしれません。</div>`:'';
  return `<div class="ride">${stale}${warn}${diagram}${nx?`<div class="rnext">${nx}</div>`:''}${infoHtml(s.line)}</div>`;
